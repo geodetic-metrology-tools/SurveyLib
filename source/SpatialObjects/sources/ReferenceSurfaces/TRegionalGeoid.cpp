@@ -32,6 +32,10 @@ TRegionalGeoid::TRegionalGeoid(const std::string &name,
 	const GDALRIOResampleAlg &interpolationMethod) :
 	TAGeoidModel(name, geoidId, def, ell, calc), fPathToFile(pathToFile), fEPSGCode(epsgCode), fInterpolationMethod(interpolationMethod)
 {
+	// The SRS of the grid is given by the EPSG code. Traditional GIS order (longitude, latitude), as returned by the GDAL raster drivers
+	fGeoidSRS.importFromEPSG(fEPSGCode);
+	fGeoidSRS.SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
+
 	// The grid file may be provided later through setPathToFile (e.g. custom geoid registered in the factory)
 	if (!fPathToFile.empty())
 		fGDALDataset = openGDALDataset(fPathToFile);
@@ -180,9 +184,7 @@ GDALDatasetUniquePtr TRegionalGeoid::openGDALDataset(const std::string &pathToFi
 	}
 	else
 	{
-		OGRSpatialReference *geoidSRS = new OGRSpatialReference();
-		geoidSRS->importFromEPSG(fEPSGCode);
-		dataset->SetSpatialRef(geoidSRS);
+		dataset->SetSpatialRef(&fGeoidSRS); // copied by GDAL (ignored by some drivers, see getN)
 		return dataset;
 	}
 }
