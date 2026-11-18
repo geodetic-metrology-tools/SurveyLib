@@ -26,6 +26,12 @@ int DLLAPI  getCG2000NMachine( double_t  x, double_t  y, double_t* N)
 	return SpatialObjFns::getCG2000NMachine(x,y,N);
 }
 
+// N value for CG2000 at Topo-level
+int DLLAPI getCG2000NTopo(double_t x, double_t y, double_t *N)
+{
+	return SpatialObjFns::getCG2000NTopo(x, y, N);
+}
+
 // N value for CG1985 at 0-level
 int DLLAPI getCG1985N0( double_t  x, double_t  y, double_t* N)
 {
@@ -61,4 +67,22 @@ int DLLAPI transformFromMLA(double_t x0, double_t y0, double_t z0,
 int DLLAPI descenteVert(double_t x, double_t y, double_t h, double_t deltaH, double_t* xt, double_t* yt, double_t* ht)
 {
 	return SpatialObjFns::descenteVert(x,y,h,deltaH,xt,yt,ht);
+}
+
+// Xi (North-South DoV) value (in radians), geoid may be "CG2000_Topo", "CG2000_Machine", "CG1985_Machine" and "Sphere"
+int DLLAPI getXiRadian(double_t x, double_t y, double_t *xi_rad, const char* geoid)
+{
+	return SpatialObjFns::getXiRadian(x, y, xi_rad, geoid);
+}
+
+// Eta (East-West DoV) value (in radians), geoid may be "CG2000_Topo", "CG2000_Machine", "CG1985_Machine" and "Sphere"
+int DLLAPI getEtaRadian(double_t x, double_t y, double_t *eta_rad, const char* geoid)
+{
+	return SpatialObjFns::getEtaRadian(x, y, eta_rad, geoid);
+}
+
+// DAlpha (Laplace correction) value (in radians), geoid may be "CG2000_Topo", "CG2000_Machine", "CG1985_Machine" and "Sphere"
+int DLLAPI getDAlphaRadian(double_t x, double_t y, double_t *dAlpha_rad, const char* geoid)
+{
+	return SpatialObjFns::getDAlphaRadian(x, y, dAlpha_rad, geoid);
 }
