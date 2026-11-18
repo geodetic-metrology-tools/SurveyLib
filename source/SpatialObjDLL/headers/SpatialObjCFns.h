@@ -21,12 +21,20 @@ extern "C" {  // only need to export C interface if
 	/// to the double values
 	SU_DECLSPEC int DLLAPI getCG2000N0(double x, double y, double* N);
 	SU_DECLSPEC int DLLAPI getCG2000NMachine(double x, double y, double* N);
+	SU_DECLSPEC int DLLAPI getCG2000NTopo(double x, double y, double* N);
 	
 	SU_DECLSPEC int DLLAPI getCG1985N0(double x, double y, double* N);
 	SU_DECLSPEC int DLLAPI getCG1985NMachine(double x, double y, double* N);
 
 	SU_DECLSPEC int DLLAPI getCGSphereN(double x, double y, double* N);
 
+	/// return the deflection of the vertical values (in radians) depending on the geoid
+	// Returns the deflection of the vertical in the prime vertical at the given Point's position (North-South)
+	SU_DECLSPEC int DLLAPI getXiRadian(double x, double y, double *xi_rad, const char* geoid);
+	// Returns the deflection of the vertical in the meridian at the given Point's position (East-West)
+	SU_DECLSPEC int DLLAPI getEtaRadian(double x, double y, double *eta_rad, const char* geoid);
+	// Returns the Laplace correction at the given Point's position
+	SU_DECLSPEC int DLLAPI getDAlphaRadian(double x, double y, double *dAlpha_rad, const char* geoid);
 
 	/// return the (XYZ) position in MLA of a point from the origin of the MLA 
 	/// and the point to be transformed both in CCS
