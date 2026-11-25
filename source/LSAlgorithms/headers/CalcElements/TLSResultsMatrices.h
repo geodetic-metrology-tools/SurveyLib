@@ -8,6 +8,7 @@
 #define SU_TLSResultsMatrices
 
 #include <memory>
+#include <stdexcept>
 
 #include <UEOIndices.h>
 
@@ -55,8 +56,9 @@ public:
 
 	/*! \brief Returns an element of the residuals covariance matrix
 		\param[in] row the desired element's row index
-		\param[in] column the desired element's column index*/
-	TReal getResCovarMtrxElmt(MatrixIndex row, MatrixIndex column) const { return (*fResCovarianceMtrx).coeff(row, column); }
+		\param[in] column the desired element's column index
+		\throw std::runtime_error if the residuals covariance matrix was not computed*/
+	TReal getResCovarMtrxElmt(MatrixIndex row, MatrixIndex column) const { return getResCovarMtrxByConst()->coeff(row, column); }
 
 	/*! \brief Returns an element of the observations covariance matrix
 		\param[in] row the desired element's row index
@@ -69,8 +71,17 @@ public:
 	/*! \brief Returns a pointer to the Residuals Vector (vector content cannot be changed when receiving this pointer) */
 	const TVector *getResidualsVectByConst() const noexcept { return fResidualsVctr.get(); }
 
-	/*! \brief Returns a pointer to the residuals covariance matrix	(matrix content cannot be changed when receiving this pointer) */
-	const TSparseMatrix *getResCovarMtrxByConst() const noexcept { return fResCovarianceMtrx.get(); }
+	/*! \brief Returns a pointer to the residuals covariance matrix	(matrix content cannot be changed when receiving this pointer)
+		\throw std::runtime_error if the residuals covariance matrix was not computed */
+	const TSparseMatrix *getResCovarMtrxByConst() const
+	{
+		if (!fResCovarComputed)
+			throw std::runtime_error("The residuals covariance matrix was not computed!");
+		return fResCovarianceMtrx.get();
+	}
+
+	/*! \brief Returns true if the residuals covariance matrix was computed */
+	bool isResCovarComputed() const noexcept { return fResCovarComputed; }
 
 	/*! \brief Returns a pointer to the unknowns covariance matrix	(matrix content cannot be changed when receiving this pointer)*/
 	const TSparseMatrix *getUnkCovarMtrxByConst() const noexcept { return fUnkCovarianceMtrx.get(); }
@@ -99,8 +110,19 @@ public:
 	/*! \brief Sets the sigma zero 	*/
 	void setSigmaZero2(TReal s) { fSigmaZero2 = s; }
 
-	/*! \brief Sets (by matrix copy, i.e. operator =) the residuals covariance matrix  	*/
-	void setResCovarMtrx(TSparseMatrix &matrix) { *fResCovarianceMtrx = matrix; }
+	/*! \brief Sets (by matrix copy, i.e. operator =) the residuals covariance matrix and marks it as computed */
+	void setResCovarMtrx(TSparseMatrix &matrix)
+	{
+		*fResCovarianceMtrx = matrix;
+		fResCovarComputed = true;
+	}
+
+	/*! \brief Removes all elements of the residuals covariance matrix and marks it as not computed */
+	void resetResCovarMtrx()
+	{
+		fResCovarianceMtrx->setZero();
+		fResCovarComputed = false;
+	}
 
 	/*! \brief Sets (by matrix copy, i.e. operator =) the unknowns covariance matrix */
 	void setUnkCovarMtrx(TSparseMatrix &matrix) { *fUnkCovarianceMtrx = matrix; }
@@ -140,6 +162,7 @@ private:
 	std::unique_ptr<TVector> fSolutionVctr; /*!< vector (u x 1) containing the calculated parameters */
 	std::unique_ptr<TVector> fResidualsVctr; /*!< vector (o x 1) containing the calculated residues on observations */
 	std::unique_ptr<TSparseMatrix> fResCovarianceMtrx; /*!< Qvv matrix (o x o) containing the variances and covariances for residuals */
+	bool fResCovarComputed = false; /*!< true if fResCovarianceMtrx holds a computed Qvv */
 	std::unique_ptr<TSparseMatrix> fUnkCovarianceMtrx; /*!< Qxx matrix (u x u) containing the variances and covariances for unknowns */
 	std::unique_ptr<TSparseMatrix> fInvN1Matrix; /*!< invN1 matrix (eq x eq) is the inverse of the matrix N1 = B*Pv^-1*BT */
 	std::unique_ptr<TSparseMatrix> fNormalMatrix; /*!< N matrix (u+nConstr x u+nConstr) is the normal matrix (extended with the constraints if there are some) */

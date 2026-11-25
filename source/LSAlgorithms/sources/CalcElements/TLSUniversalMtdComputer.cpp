@@ -138,7 +138,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	int nbCnstr = im->getNbrConstraints();
 	TReal sigmaZero2Aposteriori = LITERAL(0.0);
 
-	if (!(rm->getSolutionVectByConst()) || !(rm->getResidualsVectByConst()) || !(rm->getResCovarMtrxByConst()))
+	if (!(rm->getSolutionVectByConst()) || !(rm->getResidualsVectByConst()))
 		throw std::runtime_error("Some of the result matrices are not initialized!");
 
 	const TSparseMatrix &A = im->getFirstDgnMtrx();
@@ -195,24 +195,29 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	}
 	Qxx = Qxx_big.topLeftCorner(nbUnk, nbUnk);
 	//--------------- Residual covariance matrix: ---------------//
-	TSparseMatrix Qvv(nbObs, nbObs);
-	if (im->getSecondDgnBlockDiagStatus())
-	{ // formula with simplifications if B is invertible Qvv = inv(P) - invB*A*Qxx*At*invBT
-		TDenseMatrix QxxATinvBT(nbUnk, nbObs);
-		TSparseMatrix invBA(nbObs, nbUnk);
-		const TSparseMatrix &invB = im->getSecondDgnBlockDiagInvMtrx();
-		invBA = invB * A;
-		QxxATinvBT = Qxx * invBA.transpose();
-		Qvv = InvPv - invBA * QxxATinvBT;
+	if (fComputeResCovariance)
+	{
+		TSparseMatrix Qvv(nbObs, nbObs);
+		if (im->getSecondDgnBlockDiagStatus())
+		{ // formula with simplifications if B is invertible Qvv = inv(P) - invB*A*Qxx*At*invBT
+			TDenseMatrix QxxATinvBT(nbUnk, nbObs);
+			TSparseMatrix invBA(nbObs, nbUnk);
+			const TSparseMatrix &invB = im->getSecondDgnBlockDiagInvMtrx();
+			invBA = invB * A;
+			QxxATinvBT = Qxx * invBA.transpose();
+			Qvv = InvPv - invBA * QxxATinvBT;
+		}
+		else
+		{
+			// general formula
+			Qvv = -S * B * InvPv - S * A * Qxx * A.transpose() * S.transpose();
+		}
+		rm->setResCovarMtrx(Qvv);
 	}
 	else
-	{
-		// general formula
-		Qvv = -S * B * InvPv - S * A * Qxx * A.transpose() * S.transpose();
-	}
+		rm->resetResCovarMtrx();
 	// Copies the matrices into the members of the TResultsMatrices object
 	rm->setUnkCovarMtrx(Qxx);
-	rm->setResCovarMtrx(Qvv);
 	rm->setResidualsVect(V);
 	return true;
 }
