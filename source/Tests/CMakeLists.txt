@@ -23,6 +23,7 @@ set(SpatialObjects_SOURCES
 
 set(LSAlgorithms_SOURCES
 	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testBestFitRotation.cpp
+	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testLSUniversalMtdComputer.cpp
 )
 
 set(SurveyLibDLLTests_SOURCES
