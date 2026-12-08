@@ -88,6 +88,10 @@ linux_release:
 # Build all targets and run the tests
 windows64_build_and_test:
     extends: .windows64_build_and_test
+    variables:
+        CMAKEGENERATOR: "Visual Studio 18 2026"
+    tags:
+        - dev
     script:
         - !reference [.windows64_build_and_test, script]
         - *buildDLL
@@ -115,9 +119,7 @@ pythonTest64:
     needs: ["windows64_build_and_test"]
     stage: test
     tags:
-        - windows
-        - x64
-        - python
+        - dev
     script:
     # Test the library can be called from a Python script
     - echo "Test CSGeoDLL call using Python"
@@ -159,10 +161,9 @@ windows32_build_and_test:
         - *orderWinArtifact
 
     tags:
-        - windows
-        - x32
+        - dev
     variables:
-        CMAKEGENERATOR: "Visual Studio 16 2019"
+        CMAKEGENERATOR: "Visual Studio 18 2026"
         CMAKEARCHITECTURE: "-A Win32"
     artifacts:
         name: win32dll
@@ -173,8 +174,7 @@ pythonTest32:
     needs: ["windows32_build_and_test"]
     stage: test
     tags:
-        - windows
-        - python
+        - dev
     script:
     # Test the library can be called from a Python script
     - echo "Test CSGeoDLL call using Python"
@@ -192,7 +192,7 @@ windows32_release:
     script:
         - !reference [.default_windows_before_scripts, script]
     variables:
-        CMAKEGENERATOR: "Visual Studio 16 2019"
+        CMAKEGENERATOR: "Visual Studio 18 2026"
         CMAKEARCHITECTURE: "-A Win32"
     artifacts:
         name: win32dll
