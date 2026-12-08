@@ -88,6 +88,8 @@ linux_release:
 # Build all targets and run the tests
 windows64_build_and_test:
     extends: .windows64_build_and_test
+    tags:
+        - dev
     script:
         - !reference [.windows64_build_and_test, script]
         - *buildDLL
