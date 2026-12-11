@@ -50,11 +50,11 @@ set(SpatialObject_SOURCES
 	sources/ReferenceSurfaces/TAGeoidModel.cpp
 	sources/ReferenceSurfaces/TAModifiedLocalAstronomicalRF.cpp
 	sources/ReferenceSurfaces/TAReferenceFrame.cpp
+	sources/ReferenceSurfaces/TLocalRFWithTransformationMatrix.cpp
 	sources/ReferenceSurfaces/TCernGridGeoid.cpp
 	sources/ReferenceSurfaces/TCernParabolicGeoid.cpp
 	sources/ReferenceSurfaces/TCernSphereGeoid.cpp
 	sources/ReferenceSurfaces/TGeodeticRefFrame.cpp
-	sources/ReferenceSurfaces/TGeoidValues.cpp
 	sources/ReferenceSurfaces/TGraphLocalAstronomicalRF.cpp
 	sources/ReferenceSurfaces/TGraphMLARF.cpp
 	sources/ReferenceSurfaces/TModifiedLocalAstronomicalRF.cpp
@@ -65,6 +65,7 @@ set(SpatialObject_SOURCES
 	sources/ReferenceSurfaces/TXYHeProjection.cpp
 	sources/ReferenceSurfaces/TXYHgProjection.cpp
 	sources/RefFrameTransformations/TARefFrameTransformation.cpp
+	sources/RefFrameTransformations/TLocal2CCSTransformation.cpp
 	sources/RefFrameTransformations/TGC2LGTransformation.cpp
 	sources/RefFrameTransformations/TGC2MLATransformation.cpp
 	sources/RefFrameTransformations/TGeodetic2Mercator.cpp
@@ -144,6 +145,7 @@ set(SpatialObject_HEADERS
 	headers/MathematicalConcepts/TScalar.h
 	headers/MathematicalConcepts/TSparseMatrix.h
 	headers/MathematicalConcepts/TVCoordinateSystem.h
+	headers/ReferenceSurfaces/CernGridGeoidData.h
 	headers/ReferenceSurfaces/FrenchRAF20.h
 	headers/ReferenceSurfaces/T3DLocalRefFrame.h
 	headers/ReferenceSurfaces/TA2DPlus1MapProjection.h
@@ -151,11 +153,11 @@ set(SpatialObject_HEADERS
 	headers/ReferenceSurfaces/TAGeoidModel.h
 	headers/ReferenceSurfaces/TAModifiedLocalAstronomicalRF.h
 	headers/ReferenceSurfaces/TAReferenceFrame.h
+	headers/ReferenceSurfaces/TLocalRFWithTransformationMatrix.h
 	headers/ReferenceSurfaces/TCernGridGeoid.h
 	headers/ReferenceSurfaces/TCernParabolicGeoid.h
 	headers/ReferenceSurfaces/TCernSphereGeoid.h
 	headers/ReferenceSurfaces/TGeodeticRefFrame.h
-	headers/ReferenceSurfaces/TGeoidValues.h
 	headers/ReferenceSurfaces/TGraphLocalAstronomicalRF.h
 	headers/ReferenceSurfaces/TGraphMLARF.h
 	headers/ReferenceSurfaces/TLambert93Projection.h
@@ -166,16 +168,15 @@ set(SpatialObject_HEADERS
 	headers/ReferenceSurfaces/TNotInGeoidGridException.h
 	headers/ReferenceSurfaces/TNotInLepGridException.h
 	headers/ReferenceSurfaces/TReferenceEllipsoid.h
-	headers/ReferenceSurfaces/TReferenceFrameServer.h
 	headers/ReferenceSurfaces/TRGF93CC46Projection.h
 	headers/ReferenceSurfaces/TTerrestrialReferenceFrame.h
 	headers/ReferenceSurfaces/TTransverseMercatorProjection.h
-	headers/ReferenceSurfaces/TVGeoidModel.h
 	headers/ReferenceSurfaces/TVReferenceFrame.h
 	headers/ReferenceSurfaces/TX0Y0HeProjection.h
 	headers/ReferenceSurfaces/TXYHeProjection.h
 	headers/ReferenceSurfaces/TXYHgProjection.h
 	headers/RefFrameTransformations/TARefFrameTransformation.h
+	headers/RefFrameTransformations/TLocal2CCSTransformation.h
 	headers/RefFrameTransformations/TGC2LGTransformation.h
 	headers/RefFrameTransformations/TGC2MLATransformation.h
 	headers/RefFrameTransformations/TGeodetic2Mercator.h

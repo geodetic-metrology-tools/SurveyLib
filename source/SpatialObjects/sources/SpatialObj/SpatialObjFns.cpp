@@ -7,16 +7,100 @@
 #include  "TGraph.h"
 #include  "TRefSystemFactory.h"
 #include  "TLength.h"
-#include  "TVGeoidModel.h"
 #include  "TVReferenceFrame.h"
 #include  "TModifiedLocalAstronomicalRF.h"
-
+#include "TAGeoidModel.h"
 //#include  "TTLength.h"
 
 SpatialObjFns::SpatialObjFns()
 {
 
 }
+
+int SpatialObjFns::getXiRadian(double x, double y, double *xi_rad, const char* geoid)
+{
+	// get the CCS spatial position corresponding to the double values
+	TSpatialPosition spos(TRefSystemFactory::getRefSystemFactory()->getRefFrame(TRefSystemFactory::kCCS));
+	TPositionVector vector(x, y, 0.0, TCoordSysFactory::k3DCartesian);
+	spos.setCoordinates(vector);
+
+	TAGeoidModel *geoidModel = getGeoidFromString(geoid);
+
+	if (geoidModel)
+	{
+		try
+		{
+		// get the xi value
+			*xi_rad = geoidModel->getXi(spos);
+			return 1;
+		}
+		catch (const std::exception &)
+		{
+			return 0;
+		}
+	}
+	else
+	{
+		return 0;
+	}
+}
+
+int SpatialObjFns::getEtaRadian(double x, double y, double *eta_rad, const char* geoid)
+{
+	// get the CCS spatial position corresponding to the double values
+	TSpatialPosition spos(TRefSystemFactory::getRefSystemFactory()->getRefFrame(TRefSystemFactory::kCCS));
+	TPositionVector vector(x, y, 0.0, TCoordSysFactory::k3DCartesian);
+	spos.setCoordinates(vector);
+
+	TAGeoidModel *geoidModel = getGeoidFromString(geoid);
+
+	if (geoidModel)
+	{
+		try
+		{
+			// get the eta value
+			*eta_rad = geoidModel->getEta(spos);
+			return 1;
+		}
+		catch (const std::exception &)
+		{
+			return 0;
+		}
+	}
+	else
+	{
+		return 0;
+	}
+}
+
+int SpatialObjFns::getDAlphaRadian(double x, double y, double *dAlpha_rad, const char* geoid)
+{
+	// get the CCS spatial position corresponding to the double values
+	TSpatialPosition spos(TRefSystemFactory::getRefSystemFactory()->getRefFrame(TRefSystemFactory::kCCS));
+	TPositionVector vector(x, y, 0.0, TCoordSysFactory::k3DCartesian);
+	spos.setCoordinates(vector);
+
+	TAGeoidModel *geoidModel = getGeoidFromString(geoid);
+
+	if (geoidModel)
+	{
+		try
+		{
+			// get the dAlpha value
+			*dAlpha_rad = geoidModel->getDAlpha(spos);
+			return 1;
+		}
+		catch (const std::exception &)
+		{
+			return 0;
+		}
+	}
+	else
+	{
+		return 0;
+	}
+}
+
 // N value for CG2000 at 0-level
 int SpatialObjFns::getCG2000N0( double  x, double  y, double* N)
 {
@@ -48,6 +132,20 @@ int SpatialObjFns::getCG2000NMachine( double  x, double  y, double* N)
 
 	return 1;
 	
+}
+
+// N value for CG2000 at Topo-level
+int SpatialObjFns::getCG2000NTopo(double x, double y, double *N)
+{
+	// get the CCS spatial position corresponding to the double values
+	TSpatialPosition spos(TRefSystemFactory::getRefSystemFactory()->getRefFrame(TRefSystemFactory::kCCS));
+	TPositionVector vector(x, y, 0.0, TCoordSysFactory::k3DCartesian);
+	spos.setCoordinates(vector);
+
+	// return the N value in CG2000
+	*N = TRefSystemFactory::getRefSystemFactory()->getGeoid(TRefSystemFactory::kCG2000topo)->getN(spos).getMetresValue();
+
+	return 1;
 }
 
 // N value for CG1985 at 0-level
@@ -254,5 +352,22 @@ int SpatialObjFns::descenteVert(double x, double y, double h, double deltaH, dou
 	//{
 		//return 0;
 	//}
+}
+
+TAGeoidModel* SpatialObjFns::getGeoidFromString(const char *geoid)
+{
+	TRefSystemFactory::EGeoid pGeoid;
+	std::string cg00_Machine("CG2000_Machine"), cg00_Topo("CG2000_Topo"), cg85("CG1985_Machine"), cgs("Sphere");
+	if (geoid == cg00_Machine)
+		pGeoid = TRefSystemFactory::kCG2000Machine;
+	else if (geoid == cg00_Topo)
+		pGeoid = TRefSystemFactory::kCG2000topo;
+	else if (geoid == cg85)
+		pGeoid = TRefSystemFactory::kCG1985Machine;
+	else if (geoid == cgs)
+		pGeoid = TRefSystemFactory::kCGSphere;
+	else
+		return 0;
+	return TRefSystemFactory::getRefSystemFactory()->getGeoid(pGeoid);
 }
 

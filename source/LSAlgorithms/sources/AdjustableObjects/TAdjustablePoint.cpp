@@ -20,7 +20,7 @@ TAdjustablePoint::TAdjustablePoint(const std::string &name) :
 	fEstimatedValue(fProvisionalValue),
 	fHfixed(false),
 	fReferential(TRefSystemFactory::ERefFrame::kNotInGraph),
-	fSpatialStatus(TSpatialStatus::kUnknown)
+	fGeoid(TRefSystemFactory::EGeoid::kNoGeoid)
 {
 	setDefaults(true, true, true);
 }
@@ -31,22 +31,17 @@ TAdjustablePoint::TAdjustablePoint() :
 	fEstimatedValue(fProvisionalValue),
 	fHfixed(false),
 	fReferential(TRefSystemFactory::ERefFrame::kNotInGraph),
-	fSpatialStatus(TSpatialStatus::kUnknown)
+	fGeoid(TRefSystemFactory::EGeoid::kNoGeoid)
 {
 	setDefaults(true, true, true);
 }
 
-TAdjustablePoint::TAdjustablePoint(const TPositionVector &pos, bool isXfixed, bool isYfixed, bool isZHfixed, const std::string &name, TRefSystemFactory::ERefFrame referential) :
-	fName(name), fProvisionalValue(pos), fEstimatedValue(fProvisionalValue), fReferential(referential), fHfixed(false), fSpatialStatus(TSpatialStatus::kUnknown)
+TAdjustablePoint::TAdjustablePoint(const TPositionVector &pos, bool isXfixed, bool isYfixed, bool isZHfixed, const std::string &name, TRefSystemFactory::ERefFrame referential, TRefSystemFactory::EGeoid geoid) :
+	fName(name), fProvisionalValue(pos), fEstimatedValue(fProvisionalValue), fReferential(referential), fGeoid(geoid), fHfixed(false)
 {
 	if (pos.getCoordSys() == TCoordSysFactory::k2DPlusH)
-	{ // If position is given in 2D + H system
-		if (fReferential == TRefSystemFactory::ERefFrame::kCERNXYHsSphereSPS)
-			TXYH2CCS::XYHs2CCS(fEstimatedValue);
-		else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg00Machine)
-			TXYH2CCS::XYHg2000Machine2CCS(fEstimatedValue);
-		else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg85Machine)
-			TXYH2CCS::XYHg1985Machine2CCS(fEstimatedValue);
+	{
+		TXYH2CCS::XYH2CCS(fEstimatedValue, fGeoid);
 
 		// If referential is a 2D+H system and H is fixed, than set fHfixed to TRUE, because we need to resetting original H when setting contributions
 		if (isZHfixed == true)
@@ -62,8 +57,8 @@ TAdjustablePoint::TAdjustablePoint(const TAdjustablePoint &pos) :
 	fProvisionalValue(pos.fProvisionalValue),
 	fEstimatedValue(pos.fEstimatedValue),
 	fReferential(pos.fReferential),
+	fGeoid(pos.fGeoid),
 	fHfixed(pos.fHfixed),
-	fSpatialStatus(pos.fSpatialStatus),
 	fCovarianceMatrix(pos.fCovarianceMatrix),
 	fCovarianceMatrixIsSet(pos.fCovarianceMatrixIsSet),
 	fXValueSet(pos.fXValueSet),
@@ -94,7 +89,7 @@ TLength TAdjustablePoint::getErrorEllMajorAxis() const
 {
 	TReal gdAxe(NO_VALf);
 
-	switch (fSpatialStatus)
+	switch (getSpatialStatus())
 	{
 	case TSpatialStatus::ESpatialStatus::kVxy: {
 		TReal vxy = getXYCovar() * M2MM * M2MM; // because vxy is store in m^2
@@ -127,7 +122,7 @@ TLength TAdjustablePoint::getErrorEllMinorAxis() const
 {
 	TReal ptAxe(NO_VALf);
 
-	switch (fSpatialStatus)
+	switch (getSpatialStatus())
 	{
 	case TSpatialStatus::ESpatialStatus::kVxy: {
 		TReal vxy = getXYCovar() * M2MM * M2MM; // because vxy is store in m^2
@@ -160,7 +155,7 @@ TAngle TAdjustablePoint::getErrorEllGis() const
 {
 	TAngle gis(0.0);
 
-	switch (fSpatialStatus)
+	switch (getSpatialStatus())
 	{
 	case TSpatialStatus::ESpatialStatus::kVxy: {
 		TReal vxy = getXYCovar() * M2MM * M2MM; // because vxy is store in m^2
@@ -264,12 +259,7 @@ void TAdjustablePoint::reInitialise()
 	/*If the provisional value was in XYH, transform the estimated value into XYZ*/
 	if (fProvisionalValue.getCoordSys() == TCoordSysFactory::k2DPlusH)
 	{ // If position is given in 2D + H system
-		if (fReferential == TRefSystemFactory::ERefFrame::kCERNXYHsSphereSPS)
-			TXYH2CCS::XYHs2CCS(fEstimatedValue);
-		else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg00Machine)
-			TXYH2CCS::XYHg2000Machine2CCS(fEstimatedValue);
-		else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg85Machine)
-			TXYH2CCS::XYHg1985Machine2CCS(fEstimatedValue);
+		TXYH2CCS::XYH2CCS(fEstimatedValue, fGeoid);
 	}
 
 	fCovarianceMatrix.setZero();
@@ -345,23 +335,6 @@ void TAdjustablePoint::setDefaults(bool lx, bool ly, bool lz)
 
 	fCovarianceMatrix.setZero();
 	fCovarianceMatrixIsSet = false;
-
-	if (lx && ly && lz)
-		fSpatialStatus = TSpatialStatus::kCala;
-	else if (lx && ly && !lz)
-		fSpatialStatus = TSpatialStatus::kVz;
-	else if (lx && !ly && lz)
-		fSpatialStatus = TSpatialStatus::kVy;
-	else if (!lx && ly && lz)
-		fSpatialStatus = TSpatialStatus::kVx;
-	else if (!lx && !ly && lz)
-		fSpatialStatus = TSpatialStatus::kVxy;
-	else if (lx && !ly && !lz)
-		fSpatialStatus = TSpatialStatus::kVyz;
-	else if (!lx && ly && !lz)
-		fSpatialStatus = TSpatialStatus::kVxz;
-	else if (!lx && !ly && !lz)
-		fSpatialStatus = TSpatialStatus::kVxyz;
 }
 
 void TAdjustablePoint::transformEstimatedValue()
@@ -369,12 +342,8 @@ void TAdjustablePoint::transformEstimatedValue()
 	// Set original H value and calculate Z0star for next iteration.
 	fEstimatedValue.setCoordSys(TCoordSysFactory::ECoordSys::k2DPlusH);
 	fEstimatedValue.setH(fProvisionalValue.getH());
-	if (fReferential == TRefSystemFactory::ERefFrame::kCERNXYHsSphereSPS)
-		TXYH2CCS::XYHs2CCS(fEstimatedValue);
-	else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg00Machine)
-		TXYH2CCS::XYHg2000Machine2CCS(fEstimatedValue);
-	else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg85Machine)
-		TXYH2CCS::XYHg1985Machine2CCS(fEstimatedValue);
+	TXYH2CCS::XYH2CCS(fEstimatedValue, fGeoid);
+
 }
 
 TReal TAdjustablePoint::getHEstValue() const
@@ -383,12 +352,7 @@ TReal TAdjustablePoint::getHEstValue() const
 		throw std::runtime_error("Point is defined in local system, no geoid assigned. Point " + getName());
 
 	TPositionVector pvEst = fEstimatedValue;
-	if (fReferential == TRefSystemFactory::ERefFrame::kCERNXYHsSphereSPS)
-		TXYH2CCS::CCS2XYHs(pvEst);
-	else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg00Machine)
-		TXYH2CCS::CCS2XYHg2000Machine(pvEst);
-	else if (fReferential == TRefSystemFactory::ERefFrame::kCernXYHg85Machine)
-		TXYH2CCS::CCS2XYHg1985Machine(pvEst);
+	TXYH2CCS::CCS2XYH(pvEst, fGeoid);
 
 	return pvEst.getH().getMetresValue();
 }
@@ -464,7 +428,8 @@ void TAdjustablePoint::serialize(ObjectSerializer &obj) const
 	obj.addProperty("fName", fName);
 	obj.addProperty("fProvisionalValue", fProvisionalValue);
 	obj.addProperty("fReferential", fReferential);
-	obj.addProperty("fSpatialStatus", fSpatialStatus);
+	obj.addProperty("fGeoid", fGeoid);
+	obj.addProperty("fSpatialStatus", getSpatialStatus());
 	obj.addProperty("fXValueSet", fXValueSet);
 	obj.addProperty("fYValueSet", fYValueSet);
 	obj.addProperty("hdrcomment", hdrcomment);

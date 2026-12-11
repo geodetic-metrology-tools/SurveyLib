@@ -4,13 +4,13 @@
 
 #include "TSparseMatrix.h"
 
-#include <mutex>
-#include <iostream>
-#include <iomanip>
-#include <sstream>
+#include <algorithm>
 #include <fstream>
-#include <vector>
+#include <iomanip>
+#include <iostream>
 #include <set>
+#include <sstream>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -67,13 +67,7 @@ bool solveUniqueWithDecomposition(const TSparseMatrix &A, const TVector &b, TVec
 	TVector d;
 	Decomposition solver;
 
-	// use slight regularization
-	TSparseMatrix id(A.rows(), A.cols());
-	id.setIdentity();
-	double reg = 0;
-	TSparseMatrix AReg = A + reg * id;
-
-	if (!scaleAndDecompose(AReg, useScaling, AScaled, d, solver))
+	if (!scaleAndDecompose(A, useScaling, AScaled, d, solver))
 	{
 		return false;
 	}
@@ -90,71 +84,9 @@ bool solveUniqueWithDecomposition(const TSparseMatrix &A, const TVector &b, TVec
 	return solver.info() == Eigen::Success;
 }
 
-static void printProgress(int current, int total, bool clear = false)
-{
-	if (total == 0)
-		return;
-	static std::mutex printMutex; // Thread-safety
-	std::lock_guard<std::mutex> lock(printMutex);
-	const int barWidth = 50;
-	const int clearWidth = 200; // Fixed generous width to clear the line fully
-	float progress = static_cast<float>(current) / total;
-	// Higher resolution: total "sub-steps" = barWidth * 8
-	float finePos = barWidth * progress * 8.0f;
-	int fullBlocks = static_cast<int>(finePos / 8);
-	int fracBlock = static_cast<int>(finePos) % 8;
-	// Spinning animation (fancy!)
-	static const char spinner[] = {'|', '/', '-', '\\'};
-	static int spinIdx = 0;
-	char spinChar = spinner[spinIdx % 4];
-	spinIdx++;
-	// Compute color for spinner based on overall progress (red to green)
-	int spinR = static_cast<int>(255 * (1 - progress));
-	int spinG = static_cast<int>(255 * progress);
-	int spinB = 0;
-	std::string spinColor = "\033[38;2;" + std::to_string(spinR) + ";" + std::to_string(spinG) + ";" + std::to_string(spinB) + "m";
-	// Reset color
-	const std::string reset = "\033[0m";
-	// Unicode fractional blocks (from 0/8 to 8/8)
-	static const std::string blocks[9] = {" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"};
-	std::ostringstream oss;
-	oss << "Inversion progress " << spinColor << spinChar << reset << " [";
-	// Filled part with gradient from red to green based on position
-	for (int k = 0; k < fullBlocks; ++k)
-	{
-		float frac = static_cast<float>(k) / (barWidth - 1);
-		int R = static_cast<int>(255 * (1 - frac));
-		int G = static_cast<int>(255 * frac);
-		int B = 0;
-		std::string color = "\033[38;2;" + std::to_string(R) + ";" + std::to_string(G) + ";" + std::to_string(B) + "m";
-		oss << color << blocks[8];
-	}
-	if (fullBlocks < barWidth)
-	{
-		float frac = static_cast<float>(fullBlocks) / (barWidth - 1);
-		int R = static_cast<int>(255 * (1 - frac));
-		int G = static_cast<int>(255 * frac);
-		int B = 0;
-		std::string color = "\033[38;2;" + std::to_string(R) + ";" + std::to_string(G) + ";" + std::to_string(B) + "m";
-		oss << color << blocks[fracBlock];
-	}
-	oss << reset;
-	for (int k = fullBlocks + 1; k < barWidth; ++k)
-	{
-		oss << " ";
-	}
-	oss << "] " << std::fixed << std::setprecision(0) << progress * 100.0 << "% " << current << "/" << total;
-	std::string line = oss.str();
-	std::cout << "\r" << std::string(clearWidth, ' ') << "\r" << line;
-	if (clear)
-	{
-		std::cout << "\r" << std::string(clearWidth, ' ') << "\r";
-	}
-	std::cout.flush();
-}
-
+// utility template to invert with a given decomposition. Only used in TSparseMatrix.cpp
 template<typename Decomposition>
-bool invertWithDecomposition(const TSparseMatrix &A, TSparseMatrix &invMat, bool useScaling, const InverseExtras &extras)
+bool invertWithDecomposition(const TSparseMatrix &A, TSparseMatrix &invMat, bool useScaling = true)
 {
 	const int nRows = A.rows();
 	if (nRows == 0)
@@ -162,171 +94,53 @@ bool invertWithDecomposition(const TSparseMatrix &A, TSparseMatrix &invMat, bool
 		invMat.resize(0, 0);
 		return true;
 	}
-	// determine the size of the top left block of the inverse to compute
-	const int m = (extras.topLeftSize > 0) ? std::min(extras.topLeftSize, nRows) : nRows;
+
 	TSparseMatrix AScaled;
 	TVector d;
-	// use slight regularization
-	TSparseMatrix id(A.rows(), A.cols());
-	id.setIdentity();
-	double reg = 0;
-	//1e-6;
-	TSparseMatrix AReg = A + reg * id;
 	Decomposition solver;
-	if (!scaleAndDecompose(AReg, useScaling, AScaled, d, solver))
+
+	if (!scaleAndDecompose(A, useScaling, AScaled, d, solver))
 	{
 		return false;
 	}
+
 	const Eigen::DiagonalMatrix<double, Eigen::Dynamic> D(d);
-	// Optional diagonal request?
-	const bool wantDiagonal = (extras.M != nullptr) && (extras.diag_MinvMT != nullptr);
-	if (wantDiagonal)
-	{
-		if (extras.M->cols() != m)
-		{
-			// columns of M must match m (top-left size)
-			return false;
-		}
-		extras.diag_MinvMT->setZero(extras.M->rows()); // will be filled after the parallel section
-	}
-	int bandWidth = extras.bandWidth;
-	// Effective bandwidth; if <=0, treat as full (bandWidth = m-1)
-	const int bw = (bandWidth <= 0) ? (m - 1) : bandWidth;
+	Eigen::MatrixXd inverse = Eigen::MatrixXd::Zero(nRows, nRows);
 	// variable to estimate the condition number
 	double maxRatio = 0;
-	// Vector to store norms for maxRatio calculation
-	TVector norms(m);
-	norms.setZero();
-	// Per-thread partial diagonals for diag(M * Qxx * M^T) (empty if not needed)
-	int max_threads = 1;
-#ifdef _OPENMP
-	max_threads = omp_get_max_threads();
-#endif
-	std::vector<TVector> partialDiags(max_threads);
-	int num_threads_used = 1;
-	// Band storage for the inverse elements
-	const int band_rows = 2 * bw + 1;
-	Eigen::MatrixXd band(band_rows, m);
-	// Progress tracking
-	std::atomic<int> completed(0);
-	// Single parallel loop for both cases: normal and diagonal requested
-#pragma omp parallel
+#pragma omp parallel for
+	for (int i = 0; i < nRows; ++i)
 	{
-#ifdef _OPENMP
-		int tid = omp_get_thread_num();
-		int num_threads = omp_get_num_threads();
-#	pragma omp master
-		{
-			num_threads_used = num_threads;
-		}
-#else
-		int tid = 0;
-		int num_threads = 1;
-#endif
-		TVector localDiag;
-		if (wantDiagonal)
-		{
-			localDiag = TVector::Zero(extras.M->rows());
-		}
-#pragma omp for nowait
-		for (int i = 0; i < m; ++i)
-		{
-			TVector bScaled = TVector::Zero(nRows);
-			bScaled[i] = 1.0;
-			if (useScaling)
-			{
-				bScaled = D * bScaled;
-			}
-			TVector y = solver.solve(bScaled);
-			norms[i] = y.norm();
-			TVector sol = useScaling ? D * y : y; // scaling case: A' y = b' => A (D y) = b, i.e. D y is the solution of the original system
-			TVector x_i = sol.head(m);
-			// Store only the band around the diagonal
-			const int lower = std::max(0, i - bw);
-			const int upper = std::min(m - 1, i + bw);
-			for (int j = lower; j <= upper; ++j)
-			{
-				int r = j - i + bw;
-				band(r, i) = x_i[j];
-			}
-			// accumulate diag(M * Qxx * M^T) if requested (using full x_i for accuracy)
-			if (wantDiagonal)
-			{
-				const TVector t = (*extras.M) * x_i; // size p (sparse*dense)
-				// iterate non-zeros of column i of M (column-major assumed)
-				for (TSparseMatrix::InnerIterator it(*extras.M, i); it; ++it)
-				{
-					const int row = it.row();
-					localDiag[row] += it.value() * t[row];
-				}
-			}
-			// Update progress
-			++completed;
-			if (completed % 100 == 0)
-			{
-				printProgress(completed.load(), m);
-			}
-		}
-		if (wantDiagonal)
-		{
-			partialDiags[tid] = std::move(localDiag);
-		}
+		TVector bScaled = TVector::Unit(nRows, i);
+		if (useScaling)
+			bScaled = D * bScaled;
+
+		TVector y = solver.solve(bScaled);
+		maxRatio = std::max(maxRatio, y.norm());
+		TVector sol = useScaling ? D * y : y; // scaling case: A' y = b' => A (D y) = b, i.e. D y is the solution of the original system
+		inverse.col(i) = sol;
 	}
-	// Finish progress bar
-	printProgress(m, m);
-	std::cout << std::endl;
-	maxRatio = norms.maxCoeff();
 	if (maxRatio > 1e+12)
 	{
 		std::stringstream msg;
 		msg << std::scientific << std::setprecision(3) << "Condition number estimate = " << maxRatio << " indicating ill-conditioned matrix, possibly singular.";
 		logWarning() << msg.str();
 	}
-	// Adding up all diagonals from different threads to compute diag(M * Qxx * M^T)
-	if (wantDiagonal)
-	{
-		for (int t = 0; t < num_threads_used; ++t)
-		{
-			(*extras.diag_MinvMT) += partialDiags[t];
-		}
-	}
-	// Combine band storage into triplet list
-	std::vector<Eigen::Triplet<double>> triplets;
-	size_t est_nnz = static_cast<size_t>(m) * (2LL * bw + 1);
-	if (est_nnz > static_cast<size_t>(m) * m)
-		est_nnz = static_cast<size_t>(m) * m; // cap for large bw
-	triplets.reserve(est_nnz);
-	for (int i = 0; i < m; ++i)
-	{
-		const int lower = std::max(0, i - bw);
-		const int upper = std::min(m - 1, i + bw);
-		for (int j = lower; j <= upper; ++j)
-		{
-			int r = j - i + bw;
-			triplets.push_back(Eigen::Triplet<double>(j, i, band(r, i)));
-		}
-	}
-	// Set the sparse inverse matrix from triplets
-	invMat.resize(m, m);
-	invMat.setFromTriplets(triplets.begin(), triplets.end());
-	invMat.makeCompressed();
+
+	invMat = inverse.sparseView();
 	return true;
 }
-
-
-
 
 /*!
 		\brief Main method for inverting sparse matrices
 		\param[in]  sparseMat The sparse matrix to be inverted
 		\param[out] invMat    The resulting inverted matrix.
 */
-bool inverse(const TSparseMatrix &sparseMat, TSparseMatrix &invMat, bool isSPD, const InverseExtras& extras)
+bool inverse(const TSparseMatrix &sparseMat, TSparseMatrix &invMat, bool isSPD)
 {
 	auto nRows = sparseMat.rows();
 	auto nCols = sparseMat.cols();
 
-	//std::cout << "inversion and res covar starts" << std::endl;
 	if (!sparseMat.isCompressed())
 		throw std::runtime_error("inverse() method requires a sparse matrix in compressed mode. Call .makeCompressed() before passing.");
 	if (nRows != nCols)
@@ -337,13 +151,13 @@ bool inverse(const TSparseMatrix &sparseMat, TSparseMatrix &invMat, bool isSPD, 
 	bool invertSuccess;
 	if (isSPD)
 	{
-		invertSuccess = invertWithDecomposition<Eigen::SimplicialLDLT<TSparseMatrix>>(sparseMat, invMat, true, extras);
+		invertSuccess = invertWithDecomposition<Eigen::SimplicialLDLT<TSparseMatrix>>(sparseMat, invMat);
 	}
 	else
 	{
-		invertSuccess = invertWithDecomposition<Eigen::SparseLU<TSparseMatrix>>(sparseMat, invMat, true, extras);
+		invertSuccess = invertWithDecomposition<Eigen::SparseLU<TSparseMatrix>>(sparseMat, invMat);
 	}
-	//std::cout << "inversion and res covar finished" << std::endl;
+
 	return invertSuccess;
 }
 
@@ -459,40 +273,14 @@ double &checkedCoeffRef(TVector &vec, int row)
 	return vec.coeffRef(row);
 }
 
-void saveToMatrixMarket(const std::string &filename, const Eigen::SparseMatrix<double> &matrix)
-{
-	
-		std::ofstream out(filename);
-		if (!out.is_open())
-		{
-			throw std::runtime_error("Cannot open file: " + filename);
-		}
-		out << std::setprecision(17);
-		// Header
-		out << "%%MatrixMarket matrix format: row, column, value, indices 1-based \n";
-		out << matrix.rows() << " " << matrix.cols() << " " << matrix.nonZeros() << "\n";
-
-		// Write non-zeros (1-based indices; loop handles ColMajor/RowMajor via InnerIterator)
-		for (int k = 0; k < matrix.outerSize(); ++k)
-		{
-			for (Eigen::SparseMatrix<double>::InnerIterator it(matrix, k); it; ++it)
-			{
-				out << (it.row() + 1) << " " << (it.col() + 1) << " " << it.value() << "\n";
-			}
-		}
-
-		out.close();
-	
-}
-
-bool isPositiveDefinite(const TDenseMatrix &mat)
+bool isPositiveDefinite(const Eigen::MatrixXd &mat)
 {
 	if (mat.cols() != mat.rows())
 	{
 		throw std::runtime_error("test for positive definiteness only possible for square matrices");
 	}
 	// Compute the eigenvalues of the matrix
-	Eigen::SelfAdjointEigenSolver<TDenseMatrix> solver(mat);
+	Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(mat);
 	if (solver.info() != Eigen::Success)
 	{
 		throw std::runtime_error("Eigenvalue computation failed!");
@@ -501,6 +289,30 @@ bool isPositiveDefinite(const TDenseMatrix &mat)
 	Eigen::Vector3d eigenvalues = solver.eigenvalues();
 	bool isPositiveDefinite = (eigenvalues.array() > 0).all();
 	return isPositiveDefinite;
+}
+
+void saveToMatrixMarket(const std::string &filename, const Eigen::SparseMatrix<double> &matrix)
+{
+	std::ofstream out(filename);
+	if (!out.is_open())
+	{
+		throw std::runtime_error("Cannot open file: " + filename);
+	}
+	out << std::setprecision(17);
+	// Header
+	out << "%%MatrixMarket matrix format: row, column, value, indices 1-based \n";
+	out << matrix.rows() << " " << matrix.cols() << " " << matrix.nonZeros() << "\n";
+
+	// Write non-zeros (1-based indices; loop handles ColMajor/RowMajor via InnerIterator)
+	for (int k = 0; k < matrix.outerSize(); ++k)
+	{
+		for (Eigen::SparseMatrix<double>::InnerIterator it(matrix, k); it; ++it)
+		{
+			out << (it.row() + 1) << " " << (it.col() + 1) << " " << it.value() << "\n";
+		}
+	}
+
+	out.close();
 }
 
 TSparseMatrix symbolicMtM(const TSparseMatrix &M)
@@ -594,10 +406,7 @@ TVector diagMQMt(const TSparseMatrix &M, const TSparseMatrix &Q)
 	return result;
 }
 
-TSparseMatrix takahashiSelectedInverse(
-	const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt,
-	const TVector &scalingVector,
-	const TSparseMatrix *augmentedPattern)
+TSparseMatrix takahashiSelectedInverse(const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt, const TVector &scalingVector, const TSparseMatrix *augmentedPattern)
 {
 	// LDLT gives P * A_scaled * P^T = L * D * L^T
 	// => Q_original = D_s * P^T * (LDL^T)^{-1} * P * D_s
@@ -613,15 +422,44 @@ TSparseMatrix takahashiSelectedInverse(
 	{
 		TSparseMatrix augPerm;
 		augPerm = augmentedPattern->twistedBy(ldlt.permutationP());
+
+		// Lower-triangle rows per column: L's pattern plus the augmented entries
+		std::vector<std::set<int>> rowsInCol(n);
+		for (int col = 0; col < Lmat.outerSize(); ++col)
+			for (TSparseMatrix::InnerIterator it(Lmat, col); it; ++it)
+				if (it.row() > col)
+					rowsInCol[col].insert(static_cast<int>(it.row()));
+		for (int col = 0; col < augPerm.outerSize(); ++col)
+			for (TSparseMatrix::InnerIterator it(augPerm, col); it; ++it)
+			{
+				const int r = static_cast<int>(it.row()), c = static_cast<int>(it.col());
+				if (r != c)
+					rowsInCol[std::min(r, c)].insert(std::max(r, c));
+			}
+
+		// Close the pattern under the recursion below: Q(i,j) needs Q(i,k) for every k in S_j (k > j).
+		// Those entries lie in columns > j, so one pass with ascending j adds everything that is needed.
+		// L's own pattern is already closed; without this, entries outside it would be read as 0.
+		for (int j = 0; j < n; ++j)
+		{
+			std::vector<int> Sj;
+			for (TSparseMatrix::InnerIterator it(Lmat, j); it; ++it)
+				if (it.row() > j)
+					Sj.push_back(static_cast<int>(it.row()));
+			for (int i : rowsInCol[j])
+				for (int k : Sj)
+					if (i != k)
+						rowsInCol[std::min(i, k)].insert(std::max(i, k));
+		}
+
 		std::vector<TTriplet> triplets;
 		triplets.reserve(Lmat.nonZeros() + augPerm.nonZeros());
 		for (int col = 0; col < Lmat.outerSize(); ++col)
 			for (TSparseMatrix::InnerIterator it(Lmat, col); it; ++it)
 				triplets.emplace_back(it.row(), it.col(), it.value());
-		for (int col = 0; col < augPerm.outerSize(); ++col)
-			for (TSparseMatrix::InnerIterator it(augPerm, col); it; ++it)
-				if (it.row() > it.col())
-					triplets.emplace_back(it.row(), it.col(), 0.0);
+		for (int col = 0; col < n; ++col)
+			for (int r : rowsInCol[col])
+				triplets.emplace_back(r, col, 0.0);
 		Laug.resize(n, n);
 		Laug.setFromTriplets(triplets.begin(), triplets.end());
 		Laug.makeCompressed();
@@ -639,14 +477,12 @@ TSparseMatrix takahashiSelectedInverse(
 			it.valueRef() = 0.0;
 
 	// Symmetric access helpers (we store lower triangle only)
-	auto getQ = [&](int i, int j) -> double
-	{
-		return (i >= j) ? Qperm.coeff(i, j) : Qperm.coeff(j, i);
-	};
-	auto setQ = [&](int i, int j, double val)
-	{
-		if (i >= j) Qperm.coeffRef(i, j) = val;
-		else        Qperm.coeffRef(j, i) = val;
+	auto getQ = [&](int i, int j) -> double { return (i >= j) ? Qperm.coeff(i, j) : Qperm.coeff(j, i); };
+	auto setQ = [&](int i, int j, double val) {
+		if (i >= j)
+			Qperm.coeffRef(i, j) = val;
+		else
+			Qperm.coeffRef(j, i) = val;
 	};
 
 	// Takahashi recursion (Erisman-Tinney), columns right to left.
@@ -666,7 +502,8 @@ TSparseMatrix takahashiSelectedInverse(
 		for (TSparseMatrix::InnerIterator it(Laug, j); it; ++it)
 		{
 			int i = static_cast<int>(it.row());
-			if (i <= j) continue;
+			if (i <= j)
+				continue;
 			double qij = 0.0;
 			for (const auto &[k, Lkj] : Sj)
 				qij -= Lkj * getQ(i, k);

@@ -15,8 +15,8 @@
 /////////////////////////////////////////////////////
 // Forward declarations
 /////////////////////////////////////////////////////
-#include <string>
 #include <memory>
+#include <string>
 
 #include <Eigen/Sparse>
 #include <Eigen/SparseCholesky>
@@ -60,8 +60,8 @@ private:
 	int storedNbUnk = 0;
 
 	// Schur complement data for constrained case (stored between solve and covariance steps)
-	Eigen::MatrixXd storedX;      // N2^{-1} * A2^T, dense (nbUnk x nbCnstr)
-	Eigen::MatrixXd storedScInv;  // S_c^{-1} = (A2 * X)^{-1}, dense (nbCnstr x nbCnstr)
+	Eigen::MatrixXd storedX; // N2^{-1} * A2^T, dense (nbUnk x nbCnstr)
+	Eigen::MatrixXd storedScInv; // S_c^{-1} = (A2 * X)^{-1}, dense (nbCnstr x nbCnstr)
 };
 
 #endif

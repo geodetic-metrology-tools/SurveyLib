@@ -41,10 +41,11 @@ public:
 		\param[in] isYfixed The Y component of the point, fixed (not adjusted) if set to TRUE.
 		\param[in] isZHfixed The Z component of the point, fixed (not adjusted) if set to TRUE.
 		\param[in] name Name of the adjustable point.
-		\param[in] referential Reference frame used (OLOC, RS2K, LEP, SPHE).
+		\param[in] referential used (CCS, ITRF, MLA...).
+		\param[in] geoid used (OLOC, RS2K, LEP, SPHE).
 		\param[in] positionInTree iterator on the local object reference frame in which the point is defined.
 	*/
-	TAdjustablePoint(const TPositionVector &pos, bool isXfixed, bool isYfixed, bool isZHfixed, const std::string &name, TRefSystemFactory::ERefFrame referential);
+	TAdjustablePoint(const TPositionVector &pos, bool isXfixed, bool isYfixed, bool isZHfixed, const std::string &name, TRefSystemFactory::ERefFrame referential, TRefSystemFactory::EGeoid geoid);
 
 	/// Copy constructor
 	TAdjustablePoint(const TAdjustablePoint &pos);
@@ -249,6 +250,9 @@ public:
 
 	/// Returns reference frame of the point
 	inline TRefSystemFactory::ERefFrame getReferenceFrame() const { return fReferential; }
+	
+	/// Returns geoid of the point
+	inline TRefSystemFactory::EGeoid getGeoid() const { return fGeoid; }
 
 	/// \see TAdjustableObject::isInitialized
 	inline virtual bool isInitialized() const { return !isnotanumber(fProvisionalValue.getX().getMetresValue()); }
@@ -256,8 +260,8 @@ public:
 	/// Returns the height estimated value
 	TReal getHEstValue() const;
 
-	/// Returns the spatial status
-	inline TSpatialStatus::ESpatialStatus getSpatialStatus() const { return fSpatialStatus; }
+	/// Returns the spatial status (derived from fixedState).
+	inline TSpatialStatus::ESpatialStatus getSpatialStatus() const { return TSpatialStatus::fromFixedState(fixedState[0], fixedState[1], fixedState[2]); }
 	//@}
 
 	// getting the estimated vector with all variables
@@ -277,7 +281,7 @@ public:
 	*/
 	virtual void setFirstUidx(int idx);
 
-	/// Update the adjustment information of a point, used to set point coordinates fixed if ALLFIXED used
+	/// Update the fixed-state bits of the point. Spatial status is derived from these bits on demand.
 	void updateFixedState(bool lx, bool ly, bool lz);
 
 	/*!
@@ -297,6 +301,7 @@ protected:
 	bool fCovarianceMatrixIsSet{false};
 
 	TRefSystemFactory::ERefFrame fReferential; /*!< Reference frame of the point */
+	TRefSystemFactory::EGeoid fGeoid; /*!< Geoid of the point */
 
 	std::string fName; /*!< Name of the adjustable point. */
 
@@ -328,7 +333,5 @@ protected:
 
 	/*!Private constructor for creating uninitialized object	*/
 	TAdjustablePoint(const std::string &name);
-
-	TSpatialStatus::ESpatialStatus fSpatialStatus;
 };
 #endif // TADJUSTABLE_POINT

@@ -4,9 +4,12 @@
 
 #include "TLSUniversalMtdComputer.h"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include <Eigen/Dense>
+
 #include <Logger.hpp>
 
 #include "TLSInputMatrices.h"
@@ -78,38 +81,51 @@ bool TLSUniversalMtdComputer::computeResultsMatrices(TLSInputMatrices *im, TLSRe
 	TSparseMatrix N2(nbUnk, nbUnk);
 	N2 = A.transpose() * invN1 * A;
 
-	// Regularize N2 diagonal
-	double regTerm = 1e-6;
-	for (int k = 0; k < N2.outerSize(); ++k)
-	{
-		for (TSparseMatrix::InnerIterator it(N2, k); it; ++it)
-		{
-			if (it.row() == it.col())
-				it.valueRef() += regTerm;
-		}
-	}
-
 	// For constrained problems, augment N2 to ensure SPD even for rank-deficient networks.
 	// A2^T*A2 lifts zero eigenvalues in the datum-deficient directions.
 	// The constrained solution and covariance are unaffected (A2^T*A2 is constant on the constraint manifold).
 	if (nbCnstr > 0)
 		N2 += A2.transpose() * A2;
 
-	// Factorize N2 via LDLT (both constrained and unconstrained)
-	storedLDLT = std::make_unique<Eigen::SimplicialLDLT<TSparseMatrix>>();
-	TSparseMatrix N2scaled = TSparseUtils::createSymmetricScaling(N2, storedScaling);
-	storedLDLT->compute(N2scaled);
-	if (storedLDLT->info() != Eigen::Success)
+	// Factorize N2 via LDLT (both constrained and unconstrained), on the symmetrically scaled matrix (unit diagonal).
+	// The factorization is accepted only if all pivots are positive and not negligible compared to the largest one:
+	// SimplicialLDLT does not report near-singular matrices by itself.
+	auto factorizeN2 = [&](const TSparseMatrix &N) -> bool {
+		storedLDLT = std::make_unique<Eigen::SimplicialLDLT<TSparseMatrix>>();
+		TSparseMatrix Nscaled = TSparseUtils::createSymmetricScaling(N, storedScaling);
+		storedLDLT->compute(Nscaled);
+		if (storedLDLT->info() != Eigen::Success)
+			return false;
+		const TVector pivots = storedLDLT->vectorD();
+		if (pivots.size() == 0)
+			return true;
+		constexpr double relPivotTol = 1e-14;
+		return pivots.minCoeff() > relPivotTol * pivots.cwiseAbs().maxCoeff();
+	};
+
+	if (!factorizeN2(N2))
 	{
-		logCritical() << "LDLT factorization of N2 failed!";
-		storedLDLT.reset();
-		return false;
+		// N2 is singular or not positive definite: retry with a small regularization relative to its diagonal
+		// (plus a floor for zero diagonal elements), so that the result does not depend on the units of N2.
+		constexpr double relRegTerm = 1e-10;
+		const double floorTerm = relRegTerm * std::max(N2.diagonal().cwiseAbs().maxCoeff(), 1.0) * 1e-4;
+		for (int k = 0; k < N2.outerSize(); ++k)
+			for (TSparseMatrix::InnerIterator it(N2, k); it; ++it)
+				if (it.row() == it.col())
+					it.valueRef() += relRegTerm * std::abs(it.value()) + floorTerm;
+		logWarning() << "The normal matrix N2 is singular or not positive definite, a relative regularization of " << relRegTerm
+					 << " was added to its diagonal. The results in the weakly determined directions are not reliable.";
+		if (!factorizeN2(N2))
+		{
+			logCritical() << "LDLT factorization of N2 failed!";
+			storedLDLT.reset();
+			return false;
+		}
 	}
 	storedNbUnk = nbUnk;
 
 	// Helper: solve N2 * x = rhs using the scaled LDLT factorization
-	auto solveN2 = [&](const TVector &rhs) -> TVector
-	{
+	auto solveN2 = [&](const TVector &rhs) -> TVector {
 		TVector rhsScaled = storedScaling.asDiagonal() * rhs;
 		TVector yScaled = storedLDLT->solve(rhsScaled);
 		return storedScaling.asDiagonal() * yScaled;
@@ -157,7 +173,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	int nbCnstr = im->getNbrConstraints();
 	TReal sigmaZero2Aposteriori = LITERAL(0.0);
 
-	if (!(rm->getSolutionVectByConst()) || !(rm->getResidualsVectByConst()) || !(rm->getZReliabilityVectByConst()) || !(rm->getResCovarDiagByConst()))
+	if (!(rm->getSolutionVectByConst()) || !(rm->getResidualsVectByConst()))
 		throw std::runtime_error("Some of the result matrices are not initialized!");
 
 	const TSparseMatrix &A = im->getFirstDgnMtrx();
@@ -206,8 +222,10 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	if (!storedLDLT)
 	{
 		// Zero unknowns or factorization was never performed — set trivial empty results
-		rm->setResCovarDiag(QvvDiag);
-		rm->setZReliabilityVect(ZReliability);
+		if (fComputeResCovariance)
+			rm->setResCovarDiag(QvvDiag, ZReliability);
+		else
+			rm->resetResCovarDiag();
 		rm->setUnkCovarMtrx(Qxx);
 		rm->setResidualsVect(V);
 		return true;
@@ -224,7 +242,8 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 		if (nbCnstr == 0)
 		{
 			Qxx = Qfree;
-			diagMQxxMT = TSparseUtils::diagMQMt(M, Qxx);
+			if (fComputeResCovariance)
+				diagMQxxMT = TSparseUtils::diagMQMt(M, Qxx);
 		}
 		else
 		{
@@ -235,7 +254,10 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 			for (int col = 0; col < Qxx.outerSize(); ++col)
 				for (TSparseMatrix::InnerIterator it(Qxx, col); it; ++it)
 					it.valueRef() -= XScInv.row(it.row()).dot(storedX.row(it.col()));
+		}
 
+		if (fComputeResCovariance && nbCnstr != 0)
+		{
 			// diag(M*Qxx*M^T) = diag(M*Qfree*M^T) - diag((M*X)*Sc^{-1}*(M*X)^T)
 			TVector diagMQfreeMT = TSparseUtils::diagMQMt(M, Qfree);
 			Eigen::MatrixXd MX = Eigen::MatrixXd(M) * storedX; // (nbObs x nbCnstr)
@@ -247,14 +269,17 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 			diagMQxxMT = diagMQfreeMT - diagCorrection;
 		}
 
-		if (im->getSecondDgnBlockDiagStatus())
-			QvvDiag = InvPv.diagonal() - diagMQxxMT;
-		else
+		if (fComputeResCovariance)
 		{
-			TSparseMatrix SBInvPv = S * B * InvPv;
-			QvvDiag = SBInvPv.diagonal() - diagMQxxMT;
+			if (im->getSecondDgnBlockDiagStatus())
+				QvvDiag = InvPv.diagonal() - diagMQxxMT;
+			else
+			{
+				TSparseMatrix SBInvPv = S * B * InvPv;
+				QvvDiag = SBInvPv.diagonal() - diagMQxxMT;
+			}
+			ZReliability = QvvDiag.cwiseProduct(Pv.diagonal());
 		}
-		ZReliability = QvvDiag.cwiseProduct(Pv.diagonal());
 	}
 	else
 	{
@@ -272,7 +297,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 					it.valueRef() -= XScInv.row(it.row()).dot(storedX.row(it.col()));
 		}
 
-		if (im->getSecondDgnBlockDiagStatus())
+		if (fComputeResCovariance && im->getSecondDgnBlockDiagStatus())
 		{
 			TSparseMatrix Qvv = -S * B * InvPv - S * A * Qxx * A.transpose() * S.transpose();
 			QvvDiag = Qvv.diagonal();
@@ -282,8 +307,10 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	}
 
 	// Copies the data into the members of the TResultsMatrices object
-	rm->setResCovarDiag(QvvDiag);
-	rm->setZReliabilityVect(ZReliability);
+	if (fComputeResCovariance)
+		rm->setResCovarDiag(QvvDiag, ZReliability);
+	else
+		rm->resetResCovarDiag();
 	rm->setUnkCovarMtrx(Qxx);
 	rm->setResidualsVect(V);
 	return true;

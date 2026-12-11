@@ -37,10 +37,10 @@ class  TVReferenceFrame;
 	@{*/
 #if	USE_SERIALIZER
 //! Class storing the statuses of objects related to a 3D position
-class TSpatialStatus : public Serializable //: public TObject
+class TSpatialStatus : public Serializable
 #else
 //! Class storing the statuses of objects related to a 3D position
-class TSpatialStatus //: public TObject
+class TSpatialStatus
 #endif // USE_SERIALIZER
 
 {
@@ -98,6 +98,19 @@ public:
 		virtual void			setObjectStatus(ESpatialStatus s) {fSpatialStatus = s; return;}
 
 	//@}
+
+	/// Derive spatial status from fixed-state booleans (x-fixed, y-fixed, z-fixed).
+	static ESpatialStatus fromFixedState(bool fx, bool fy, bool fz)
+	{
+		if ( fx &&  fy &&  fz) return kCala;
+		if ( fx &&  fy && !fz) return kVz;
+		if ( fx && !fy &&  fz) return kVy;
+		if (!fx &&  fy &&  fz) return kVx;
+		if (!fx && !fy &&  fz) return kVxy;
+		if ( fx && !fy && !fz) return kVyz;
+		if (!fx &&  fy && !fz) return kVxz;
+		return kVxyz;
+	}
 #if USE_SERIALIZER
 		// Inherited via Serializable
 		virtual void serialize(ObjectSerializer &obj) const override;

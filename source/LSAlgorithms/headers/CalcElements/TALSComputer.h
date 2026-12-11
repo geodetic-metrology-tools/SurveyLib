@@ -59,11 +59,19 @@ public:
 	/*! Access to eventual error */
 	std::string getError() const { return fError; }
 
+	/*! Enables or disables the computation of the residual covariance diagonal diag(Qvv) and of the Z reliability numbers in calcResidusAndVarCovMatrix (enabled by
+	   default). If disabled, the results mark them as not computed (TLSResultsMatrices::isResCovarComputed) and their getters throw. */
+	void setComputeResCovariance(bool compute) { fComputeResCovariance = compute; }
+
+	/*! Returns true if the residual covariance diagonal diag(Qvv) is computed */
+	bool getComputeResCovariance() const { return fComputeResCovariance; }
+
 protected:
 	/// Constructor
 	TALSComputer();
 
 	std::string fError; /*!< errors during calculation */
+	bool fComputeResCovariance = true; /*!< computes the residual covariance diagonal diag(Qvv) and the Z reliability numbers */
 };
 
 #endif

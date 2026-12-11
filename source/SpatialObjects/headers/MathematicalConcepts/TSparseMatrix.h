@@ -86,18 +86,10 @@ private:
 
 namespace TSparseUtils
 {
-struct InverseExtras
-{
-	// tell the inverse method to only compute a certain size top left block of the inverse matrix, the default value -1 means the whole inverse is computed
-	int topLeftSize = -1;
-	int bandWidth = -1;
-	// if M and specified diag_MinvMT are specified, this triggers the computation of diag(M invMat M^T) in the inverse method
-	const Eigen::SparseMatrix<double> *M = nullptr;
-	Eigen::VectorXd *diag_MinvMT = nullptr;
-};
+
 // solve and invert using different methods depending wether the matrix is SPD (symmetric positive definite) or not
 TSparseMatrix createSymmetricScaling(const TSparseMatrix &inputMat, TVector &scalingVector);
-bool inverse(const TSparseMatrix &sparseMat, TSparseMatrix &invMat, bool isSPD, const InverseExtras &extras = {});
+bool inverse(const TSparseMatrix &sparseMat, TSparseMatrix &invMat, bool isSPD);
 bool solveUnique(const TSparseMatrix &matA, const TVector &vectB, TVector &vectX, bool isSPD);
 
 // optimized multiplication routine that returns the main diagonal of A*B*A'
@@ -112,10 +104,7 @@ void saveToMatrixMarket(const std::string &filename, const Eigen::SparseMatrix<d
 // Returns selected elements of Q = A^{-1} in the sparsity pattern of L + L^T + diagonal.
 // scalingVector: the diagonal scaling D_s such that the factorization was performed on D_s * A * D_s.
 // augmentedPattern: optional extra sparsity to merge into L's pattern (e.g. symbolic M^T*M for Qvv).
-TSparseMatrix takahashiSelectedInverse(
-	const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt,
-	const TVector &scalingVector,
-	const TSparseMatrix *augmentedPattern = nullptr);
+TSparseMatrix takahashiSelectedInverse(const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt, const TVector &scalingVector, const TSparseMatrix *augmentedPattern = nullptr);
 
 // Compute the symbolic sparsity pattern of M^T * M (structure only, no numeric values).
 TSparseMatrix symbolicMtM(const TSparseMatrix &M);
