@@ -66,12 +66,21 @@ public:
 	/*! Returns true if the residual covariance diagonal diag(Qvv) is computed */
 	bool getComputeResCovariance() const { return fComputeResCovariance; }
 
+	/*! Keeps the factorization of the normal matrix after the calculation, as a TCovarianceProvider in the results
+	   (TLSResultsMatrices::getCovarianceProvider), to compute covariances outside the stored Qxx pattern on demand (disabled by default).
+	   It costs about the memory of the stored Qxx. Only the solvers with a sparse factorization support it. */
+	void setKeepFactorization(bool keep) { fKeepFactorization = keep; }
+
+	/*! Returns true if the factorization is kept after the calculation */
+	bool getKeepFactorization() const { return fKeepFactorization; }
+
 protected:
 	/// Constructor
 	TALSComputer();
 
 	std::string fError; /*!< errors during calculation */
 	bool fComputeResCovariance = true; /*!< computes the residual covariance diagonal diag(Qvv) and the Z reliability numbers */
+	bool fKeepFactorization = false; /*!< keeps the factorization as a TCovarianceProvider in the results */
 };
 
 #endif

@@ -25,6 +25,7 @@ set(LSAlgorithms_SOURCES
 	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testBestFitRotation.cpp
 	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testLSUniversalMtdComputer.cpp
 	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testTakahashiSelectedInverse.cpp
+	${CMAKE_CURRENT_LIST_DIR}/LSAlgorithms/UnitTests/testCovarianceProvider.cpp
 )
 
 set(SurveyLibDLLTests_SOURCES

@@ -9,11 +9,14 @@
 
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 #include <UEOIndices.h>
 
 #include "Quad.h"
 #include "TSparseMatrix.h"
+
+class TCovarianceProvider;
 
 #if USE_SERIALIZER
 #	include <Serializer.hpp>
@@ -96,6 +99,9 @@ public:
 	/*! \brief Returns a pointer to the unknowns covariance matrix	(matrix content can be changed)*/
 	TSparseMatrix *getUnkCovarMtrx() const noexcept { return fUnkCovarianceMtrx.get(); }
 
+	/*! Returns the provider for Qxx entries outside the stored pattern, or nullptr if the factorization was not kept (TALSComputer::setKeepFactorization) */
+	const std::shared_ptr<TCovarianceProvider> &getCovarianceProvider() const noexcept { return fCovarProvider; }
+
 	/*! \brief Returns a pointer to the inverse of N1 (matrix content cannot be changed when receiving this pointer) */
 	const TSparseMatrix *getInvN1MatrixByConst() const noexcept { return fInvN1Matrix.get(); }
 
@@ -136,6 +142,8 @@ public:
 
 	/*! \brief Sets (by matrix copy, i.e. operator =) the unknowns covariance matrix */
 	void setUnkCovarMtrx(TSparseMatrix &matrix) { *fUnkCovarianceMtrx = matrix; }
+	/*! Sets the provider for Qxx entries outside the stored pattern (nullptr to drop it) */
+	void setCovarianceProvider(std::shared_ptr<TCovarianceProvider> provider) { fCovarProvider = std::move(provider); }
 
 	/*!	\brief Sets (by matrix copy, i.e. operator =) the normal matrix, which is used to calculate the covariance matrices */
 	void setInvN1Matrix(TSparseMatrix &matrix) { *fInvN1Matrix = matrix; }
@@ -176,6 +184,7 @@ private:
 	bool fResCovarComputed = false; /*!< true if fResCovarDiag and fZReliability hold computed values */
 	std::unique_ptr<TSparseMatrix> fUnkCovarianceMtrx; /*!< Qxx matrix (u x u) containing the variances and covariances for unknowns */
 	std::unique_ptr<TSparseMatrix> fInvN1Matrix; /*!< invN1 matrix (eq x eq) is the inverse of the matrix N1 = B*Pv^-1*BT */
+	std::shared_ptr<TCovarianceProvider> fCovarProvider; /*!< on-demand Qxx entries from the kept factorization, nullptr if not kept */
 	std::unique_ptr<TSparseMatrix> fNormalMatrix; /*!< N matrix (u+nConstr x u+nConstr) is the normal matrix (extended with the constraints if there are some) */
 
 	TReal fSigmaZero2; /*!< calculated "average variance" on residues */

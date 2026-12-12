@@ -52,6 +52,9 @@ public:
 	bool calcResidusAndVarCovMatrix(const TLSInputMatrices *inputMtr, TLSResultsMatrices *rm) override;
 
 private:
+	//! Hands the factorization to the results as a TCovarianceProvider if requested (setKeepFactorization), otherwise frees it
+	void releaseFactorization(TLSResultsMatrices *rm, int nbCnstr);
+
 	int count;
 
 	// Stored LDLT factorization of N2, reused across solve and covariance steps

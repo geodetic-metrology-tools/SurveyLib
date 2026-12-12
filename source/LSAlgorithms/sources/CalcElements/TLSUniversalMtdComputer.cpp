@@ -12,6 +12,7 @@
 
 #include <Logger.hpp>
 
+#include "TCovarianceProvider.h"
 #include "TLSInputMatrices.h"
 #include "TLSResultsMatrices.h"
 #include "TSparseMatrix.h"
@@ -222,6 +223,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	if (!storedLDLT)
 	{
 		// Zero unknowns or factorization was never performed — set trivial empty results
+		rm->setCovarianceProvider(nullptr);
 		if (fComputeResCovariance)
 			rm->setResCovarDiag(QvvDiag, ZReliability);
 		else
@@ -236,7 +238,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 		TSparseMatrix M = S * A;
 		TSparseMatrix augPattern = TSparseUtils::symbolicMtM(M);
 		TSparseMatrix Qfree = TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling, &augPattern);
-		storedLDLT.reset();
+		releaseFactorization(rm, nbCnstr);
 
 		TVector diagMQxxMT;
 		if (nbCnstr == 0)
@@ -284,7 +286,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	else
 	{
 		TSparseMatrix Qfree = TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling);
-		storedLDLT.reset();
+		releaseFactorization(rm, nbCnstr);
 
 		if (nbCnstr == 0)
 			Qxx = Qfree;
@@ -314,4 +316,18 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	rm->setUnkCovarMtrx(Qxx);
 	rm->setResidualsVect(V);
 	return true;
+}
+
+void TLSUniversalMtdComputer::releaseFactorization(TLSResultsMatrices *rm, int nbCnstr)
+{
+	if (fKeepFactorization && storedLDLT)
+	{
+		if (nbCnstr > 0)
+			rm->setCovarianceProvider(std::make_shared<TCovarianceProvider>(std::move(storedLDLT), storedScaling, storedX, storedScInv));
+		else
+			rm->setCovarianceProvider(std::make_shared<TCovarianceProvider>(std::move(storedLDLT), storedScaling));
+	}
+	else
+		rm->setCovarianceProvider(nullptr);
+	storedLDLT.reset();
 }

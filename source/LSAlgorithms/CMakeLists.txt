@@ -24,6 +24,7 @@ set(ALGO_HEADERS
 	headers/AdjustableObjects/TTransformParameters.h
 	headers/CalcElements/TALSCalcParameter.h
 	headers/CalcElements/TALSComputer.h
+	headers/CalcElements/TCovarianceProvider.h
 	headers/CalcElements/TLSCalcWorkingUnknown.h
 	headers/CalcElements/TLSInputMatrices.h
 	headers/CalcElements/TLSUniversalMtdComputer.h
@@ -49,6 +50,7 @@ set(ALGO_SOURCES
 	sources/AdjustableObjects/TAdjustableLength.cpp
 	sources/CalcElements/TALSCalcParameter.cpp
 	sources/CalcElements/TALSComputer.cpp
+	sources/CalcElements/TCovarianceProvider.cpp
 	sources/CalcElements/TLSInputMatrices.cpp
 	sources/CalcElements/TLSUniversalMtdComputer.cpp
 	sources/CalcElements/TLSResultsMatrices.cpp
