@@ -1,13 +1,7 @@
 #!/bin/bash
 # Setup script for pre-commit hooks in SurveyLib
-# This script installs pre-commit and sets up the git hooks
 
 set -e  # Exit on error
-
-echo "========================================="
-echo "SurveyLib Pre-commit Hooks Setup"
-echo "========================================="
-echo ""
 
 # Check if Python is installed
 if ! command -v python3 &> /dev/null && ! command -v python &> /dev/null; then
