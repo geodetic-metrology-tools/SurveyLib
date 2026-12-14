@@ -11,15 +11,10 @@ include:
 # - Warning only for regular branch commits
 pre-commit:
     stage: .pre
-    # Shared Kubernetes runners reject Docker Hub images (python:3.11-slim)
-    # and require imagePullPolicy IfNotPresent. Use the same CERN image and
-    # runner as the Linux build, which that policy already accepts.
-    tags:
-        - eos
-    image: gitlab-registry.cern.ch/apc/common/docker-image-susoft-cpp:alma9-base-qt6
+    image: python:3.11-slim
     before_script:
-        - dnf install -y python3 python3-pip
-        - python3 -m pip install pre-commit "reuse[charset-normalizer]"
+        - apt-get update && apt-get install -y git
+        - pip install pre-commit
     script:
         # Only check files that changed in this branch
         - |
@@ -66,9 +61,7 @@ pre-commit:
 # - Warning only for other merge requests
 check-signoff:
     stage: .pre
-    tags:
-        - eos
-    image: gitlab-registry.cern.ch/apc/common/docker-image-susoft-cpp:alma9-base-qt6
+    image: alpine/git:latest
     script:
         - |
           echo "Checking all commits for Signed-off-by line..."
@@ -111,11 +104,11 @@ check-signoff:
     - cp ../source/CSGeoDLL/headers/utils/TGlobalDefs.h ../headers/utils/TGlobalDefs.h
     - cp ../source/SpatialObjects/headers/MathematicalConcepts/Quad.h ../headers/Quad.h
     - cp ../source/SpatialObjects/headers/MathematicalConcepts/TConstants.h ../headers/TConstants.h
-    
+
 .buildSO: &buildSO
     - echo "Building shared object library | -j$(nproc)"
     - $CMAKEBIN --build . -j $(nproc) --config Release --target SpatialObjDLL
-    - $CMAKEBIN --build . -j $(nproc) --config Release --target CSGeoDLL   
+    - $CMAKEBIN --build . -j $(nproc) --config Release --target CSGeoDLL
 # Build all targets and run the tests
 linux_build_and_test:
     extends: .linux_build_and_test
@@ -164,8 +157,8 @@ linux_release:
             - headers/utils/TGlobalDefs.h
             - headers/Quad.h
             - headers/TConstants.h
-           
-            
+
+
 ##################
 # WINDOWS BUILDS #
 ##################
@@ -178,7 +171,7 @@ linux_release:
     - cp ../source/CSGeoDLL/headers/utils/TGlobalDefs.h ../headers/utils/TGlobalDefs.h
     - cp ../source/SpatialObjects/headers/MathematicalConcepts/Quad.h ../headers/Quad.h
     - cp ../source/SpatialObjects/headers/MathematicalConcepts/TConstants.h ../headers/TConstants.h
-  
+
 .buildDLL: &buildDLL
     - echo "Building Dynamic Link Library"
     - cmake --build . -j $env:NUMBER_OF_PROCESSORS --config Release --target SpatialObjDLL
@@ -190,7 +183,7 @@ windows64_build_and_test:
         - !reference [.windows64_build_and_test, script]
         - *buildDLL
         - *orderWinArtifact
-        
+
     artifacts:
         name: win64dll
         paths:
@@ -221,7 +214,7 @@ pythonTest64:
     - echo "Test CSGeoDLL call using Python"
     - cd ./source/Tests/CSGeoDLLTests/pythonScripts
     - py -3.12-64 -m unittest testCSGeoLibrary.py
-       
+
 
 # Build and upload the SpatialObjDLL.dll and the CSGeoDLL.dll
 windows64_release:
@@ -278,7 +271,7 @@ pythonTest32:
     - echo "Test CSGeoDLL call using Python"
     - cd ./source/Tests/CSGeoDLLTests/pythonScripts
     - py -3.12-32 -m unittest testCSGeoLibrary.py
-     
+
 
 # Build and upload the SpatialObjDLL.dll and the CSGeoDLL.dll
 windows32_release:
