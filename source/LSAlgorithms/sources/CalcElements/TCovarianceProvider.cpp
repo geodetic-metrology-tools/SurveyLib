@@ -4,6 +4,7 @@
 
 #include "TCovarianceProvider.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -17,6 +18,7 @@ TCovarianceProvider::TCovarianceProvider(std::unique_ptr<Eigen::SimplicialLDLT<T
 		throw std::invalid_argument("TCovarianceProvider: factorization and scaling sizes differ.");
 	if (fX.size() != 0 && (fX.rows() != fScaling.size() || fScInv.rows() != fX.cols() || fScInv.cols() != fX.cols()))
 		throw std::invalid_argument("TCovarianceProvider: constraint data has wrong dimensions.");
+	fInvDl = fLDLT->vectorD().cwiseInverse();
 }
 
 TDenseMatrix TCovarianceProvider::block(const std::vector<int> &unknowns) const
@@ -31,14 +33,12 @@ TDenseMatrix TCovarianceProvider::block(const std::vector<int> &unknowns) const
 	if (k == 0)
 		return Q;
 
-	// N2^{-1} e_j = D * Ns^{-1} * (D e_j): one solve per requested unknown, all at once
-	TDenseMatrix E = TDenseMatrix::Zero(n, k);
+	// N2^{-1} = D * Ns^{-1} * D: one column of D per requested unknown
+	std::vector<Eigen::Triplet<double>> entries;
+	entries.reserve(k);
 	for (int c = 0; c < k; ++c)
-		E(unknowns[c], c) = fScaling(unknowns[c]);
-	const TDenseMatrix Y = fLDLT->solve(E);
-	for (int c = 0; c < k; ++c)
-		for (int r = 0; r < k; ++r)
-			Q(r, c) = fScaling(unknowns[r]) * Y(unknowns[r], c);
+		entries.emplace_back(unknowns[c], c, fScaling(unknowns[c]));
+	Q = scaledNormalInverseForm(entries, k);
 
 	// constraints: Qxx = N2^{-1} - X * Sc^{-1} * X^T
 	if (fX.size() != 0)
@@ -49,9 +49,65 @@ TDenseMatrix TCovarianceProvider::block(const std::vector<int> &unknowns) const
 		Q -= XJ * fScInv * XJ.transpose();
 	}
 
-	// remove the round-off asymmetry of the solves
+	// remove the round-off asymmetry of the products
 	const TDenseMatrix Qsym = 0.5 * (Q + Q.transpose());
 	return fVarianceFactor * Qsym;
+}
+
+TDenseMatrix TCovarianceProvider::scaledNormalInverseForm(const std::vector<Eigen::Triplet<double>> &entries, int nbCols) const
+{
+	// Ns = P^T * L * Dl * L^T * P, so B^T * Ns^{-1} * B = W^T * Dl^{-1} * W with L * W = P * B.
+	// W is stored from the first non-zero row of P * B on, the rows before it are zero.
+	const int n = size();
+	int start = n;
+	for (const auto &entry : entries)
+		start = std::min(start, position(entry.row()));
+	if (start == n)
+		return TDenseMatrix::Zero(nbCols, nbCols);
+
+	typedef Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor> TRowMajorMatrix;
+	TRowMajorMatrix W = TRowMajorMatrix::Zero(n - start, nbCols);
+	std::vector<char> reached(n - start, 0);
+	for (const auto &entry : entries)
+	{
+		W(position(entry.row()) - start, entry.col()) = entry.value();
+		reached[position(entry.row()) - start] = 1;
+	}
+
+	forwardSubstitution(W.data(), reached, start, nbCols);
+	return W.transpose() * fInvDl.tail(n - start).asDiagonal() * W;
+}
+
+int TCovarianceProvider::position(int unknown) const
+{
+	const auto &perm = fLDLT->permutationP().indices();
+	return perm.size() > 0 ? static_cast<int>(perm(unknown)) : unknown;
+}
+
+void TCovarianceProvider::forwardSubstitution(double *W, std::vector<char> &reached, int start, int nbCols) const
+{
+	// a row is skipped until an entry of P * B or of L has reached it
+	const int n = size();
+	const auto &L = fLDLT->matrixL().nestedExpression();
+	for (int j = start; j < n; ++j)
+	{
+		if (!reached[j - start])
+			continue;
+		const double *wj = W + static_cast<Eigen::Index>(j - start) * nbCols;
+		for (TSparseMatrix::InnerIterator it(L, j); it; ++it)
+		{
+			if (it.index() <= j)
+				continue;
+			double *wi = W + static_cast<Eigen::Index>(it.index() - start) * nbCols;
+			const double l = it.value();
+			if (nbCols < 8)
+				for (int c = 0; c < nbCols; ++c)
+					wi[c] -= l * wj[c];
+			else
+				Eigen::Map<Eigen::RowVectorXd>(wi, nbCols).noalias() -= l * Eigen::Map<const Eigen::RowVectorXd>(wj, nbCols);
+			reached[it.index() - start] = 1;
+		}
+	}
 }
 
 TDenseMatrix TCovarianceProvider::propagate(const TSparseMatrix &J) const
@@ -68,6 +124,23 @@ TDenseMatrix TCovarianceProvider::propagate(const TSparseMatrix &J) const
 				unknowns.push_back(col);
 				break;
 			}
+
+	// fewer rows than unknowns: one forward substitution per row of J instead of one per unknown
+	if (J.rows() < static_cast<int>(unknowns.size()))
+	{
+		std::vector<Eigen::Triplet<double>> entries;
+		for (int col : unknowns)
+			for (TSparseMatrix::InnerIterator it(J, col); it; ++it)
+				entries.emplace_back(col, static_cast<int>(it.row()), fScaling(col) * it.value());
+		TDenseMatrix Q = scaledNormalInverseForm(entries, static_cast<int>(J.rows()));
+		if (fX.size() != 0)
+		{
+			const TDenseMatrix JX = J * fX;
+			Q -= JX * fScInv * JX.transpose();
+		}
+		const TDenseMatrix Qsym = 0.5 * (Q + Q.transpose());
+		return fVarianceFactor * Qsym;
+	}
 
 	TDenseMatrix Jc = TDenseMatrix::Zero(J.rows(), static_cast<int>(unknowns.size()));
 	for (int c = 0; c < static_cast<int>(unknowns.size()); ++c)

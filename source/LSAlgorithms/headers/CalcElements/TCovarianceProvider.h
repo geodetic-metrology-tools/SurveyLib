@@ -26,7 +26,7 @@
 
 The sparse solver only computes Qxx on the pattern of the Cholesky factor (Takahashi selected inverse). Covariances between unknowns
 that are far apart in the network (e.g. two distant points and the frame parameters between them) are not in that pattern.
-This class keeps the factorization and computes any block Qxx(J, J) with one forward/back substitution per unknown in J:
+This class keeps the factorization and computes any block Qxx(J, J) with one forward substitution per unknown in J:
 
   Qxx = N2^{-1} - X * Sc^{-1} * X^T,  N2^{-1} = D * Ns^{-1} * D
 
@@ -63,7 +63,18 @@ public:
 	double getVarianceFactor() const { return fVarianceFactor; }
 
 private:
+	/*! Returns B^T * Ns^{-1} * B for the matrix B (size() x nbCols) with the given non-zero entries */
+	TDenseMatrix scaledNormalInverseForm(const std::vector<Eigen::Triplet<double>> &entries, int nbCols) const;
+
+	/*! Forward substitution L * W = P * B of all columns in one pass through L. W is row-major with nbCols columns and holds the rows
+	from position start of the elimination order on. reached flags the rows with non-zeros: those of P * B on input, those of W on output. */
+	void forwardSubstitution(double *W, std::vector<char> &reached, int start, int nbCols) const;
+
+	/*! Position of an unknown in the elimination order of the factorization */
+	int position(int unknown) const;
+
 	std::unique_ptr<Eigen::SimplicialLDLT<TSparseMatrix>> fLDLT;
+	TVector fInvDl; ///< inverse of the diagonal of the factorization
 	TVector fScaling;
 	TDenseMatrix fX;
 	TDenseMatrix fScInv;
