@@ -289,6 +289,34 @@ All contributions are **warmly welcomed** — whether from CERN personnel, colla
 This repository follows the standard **fork → pull request → review → merge** workflow.
 See the [`CONTRIBUTING.md`](./CONTRIBUTING.md) for details about how to contribute.
 
+### Pre-commit Hooks
+
+This codebase uses **pre-commit hooks** to ensure code quality and consistency. All developers must install and use these hooks.
+
+**Setup:**
+```bash
+./setup-pre-commit.sh
+```
+
+Setup installs the hooks only. It does not check existing files. After that, hooks run on the files included in each commit.
+
+**Run the hooks yourself** when you want to check more than the current commit:
+
+```bash
+# Every file in the repository
+pre-commit run --all-files
+
+# Specific files
+pre-commit run --files path/to/file.cpp
+```
+
+**Key Requirements:**
+- All commits in merge requests **must** include a `Signed-off-by` line (use `git commit -s`)
+- Sign-off is recommended but not enforced on development branches
+- Code is automatically formatted with clang-format
+- All text files must use UTF-8 encoding
+- Various quality checks run before each commit
+
 ---
 
 ## Licensing

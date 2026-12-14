@@ -81,7 +81,7 @@ Direct commits to `master` are not permitted.
    git checkout -b feature/my-feature
    ```
 3. **Implement your changes** and add tests.  
-4. **Commit** with DCO sign-off (`git commit -s`).  
+4. **Commit** with DCO sign-off (`git commit -s`). Pre-commit hooks run automatically once installed (`./setup-pre-commit.sh`).  
 5. Submit a **Pull Request (PR)** to `master`.  
 6. Your PR will be reviewed and validated before merging.
 
@@ -111,6 +111,7 @@ Signed-off-by: Jane Doe <jane.doe@cern.ch>
 All PRs undergo automated checks and human review.
 
 1. **Automated Checks**
+   - Pre-commit hooks (formatting, encoding, REUSE on changed files)
    - DCO sign-off verification  
    - SPDX license header validation (`reuse lint`)  
    - Build and test execution on multiple platforms  
