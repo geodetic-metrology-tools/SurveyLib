@@ -117,6 +117,38 @@ struct Chain
 	}
 };
 
+/*
+	Heights h0..h9, observations h0 = 0 and h_i - h_{i-1} = 0, all with weight 1.
+	h_i is the sum of the first i+1 observations, so Var(h_i) = i + 1 and Cov(h_i, h_j) = min(i, j) + 1.
+	The normal matrix is tridiagonal: the stored Qxx has no entry for (0, 9).
+*/
+struct UnitChain
+{
+	const int nUnk = 10;
+	TLSInputMatrices im;
+	TLSResultsMatrices rm;
+	TLSUniversalMtdComputer computer;
+
+	UnitChain() : rm(UEOIndices(10, 10, 10, 0))
+	{
+		im.initMatrices(UEOIndices(nUnk, nUnk, nUnk, 0));
+		for (int r = 0; r < nUnk; ++r)
+		{
+			im.addWeightMtrxBlock(r, Eigen::MatrixXd::Constant(1, 1, 1.0));
+			im.setMisclosureVectorElement(r, 0.0);
+			im.addFirstDgnMtrxElement(r, r, 1.0);
+			if (r > 0)
+				im.addFirstDgnMtrxElement(r, r - 1, -1.0);
+		}
+		im.setSecondDgnMtrxToMinusIdentity();
+		im.finalizeMatrices();
+
+		computer.setKeepFactorization(true);
+		tut::ensure("computeResults", computer.computeResults(&im, &rm));
+		tut::ensure("calcResidusAndVarCovMatrix", computer.calcResidusAndVarCovMatrix(&im, &rm));
+	}
+};
+
 double maxAbs(const Eigen::MatrixXd &m)
 {
 	return m.cwiseAbs().maxCoeff();
@@ -243,33 +275,11 @@ void object::test<5>()
 {
 	set_test_name("Unit levelling chain: Qxx(i, j) = min(i, j) + 1");
 
-	/*
-		Heights h0..h9, observations h0 = 0 and h_i - h_{i-1} = 0, all with weight 1.
-		h_i is the sum of the first i+1 observations, so Var(h_i) = i + 1 and Cov(h_i, h_j) = min(i, j) + 1.
-		The normal matrix is tridiagonal: the stored Qxx has no entry for (0, 9).
-	*/
-	const int nUnk = 10;
-	TLSInputMatrices im;
-	TLSResultsMatrices rm(UEOIndices(nUnk, nUnk, nUnk, 0));
-	im.initMatrices(UEOIndices(nUnk, nUnk, nUnk, 0));
-	for (int r = 0; r < nUnk; ++r)
-	{
-		im.addWeightMtrxBlock(r, Eigen::MatrixXd::Constant(1, 1, 1.0));
-		im.setMisclosureVectorElement(r, 0.0);
-		im.addFirstDgnMtrxElement(r, r, 1.0);
-		if (r > 0)
-			im.addFirstDgnMtrxElement(r, r - 1, -1.0);
-	}
-	im.setSecondDgnMtrxToMinusIdentity();
-	im.finalizeMatrices();
-
-	TLSUniversalMtdComputer computer;
-	computer.setKeepFactorization(true);
-	ensure("computeResults", computer.computeResults(&im, &rm));
-	ensure("calcResidusAndVarCovMatrix", computer.calcResidusAndVarCovMatrix(&im, &rm));
-	const auto &provider = rm.getCovarianceProvider();
+	UnitChain chain;
+	const int nUnk = chain.nUnk;
+	const auto &provider = chain.rm.getCovarianceProvider();
 	ensure("provider", provider != nullptr);
-	ensure_equals("Qxx(0, 9) is not stored", rm.getUnkCovarMtrxElmt(0, 9), 0.0);
+	ensure_equals("Qxx(0, 9) is not stored", chain.rm.getUnkCovarMtrxElmt(0, 9), 0.0);
 
 	const Eigen::MatrixXd Q = provider->block({0, 9, 4});
 	ensure_equals("Var(h0)", Q(0, 0), 1.0, 1e-12);
@@ -283,5 +293,107 @@ void object::test<5>()
 	J.insert(0, 9) = 1.0;
 	J.makeCompressed();
 	ensure_equals("Var(h9 - h1)", provider->propagate(J)(0, 0), 8.0, 1e-12);
+}
+
+template<>
+template<>
+void object::test<6>()
+{
+	set_test_name("Unit levelling chain: diagonal blocks of a propagation, Var(h_i - h_j) = |i - j|");
+
+	UnitChain chain;
+	const int nUnk = chain.nUnk;
+	const auto &provider = chain.rm.getCovarianceProvider();
+	ensure("provider", provider != nullptr);
+
+	// One row h_i - h_j for every i and j: its variance is the number of differences between the two heights, 0 for the empty row i = j.
+	// The 100 rows are more than one pass through the factor takes.
+	TSparseMatrix J(nUnk * nUnk, nUnk);
+	for (int i = 0; i < nUnk; ++i)
+		for (int j = 0; j < nUnk; ++j)
+			if (i != j)
+			{
+				J.insert(i * nUnk + j, i) = 1.0;
+				J.insert(i * nUnk + j, j) = -1.0;
+			}
+	J.makeCompressed();
+	const auto variances = provider->propagateBlocks(J, 1);
+	ensure_equals("one block per row", variances.size(), static_cast<size_t>(nUnk * nUnk));
+	for (int i = 0; i < nUnk; ++i)
+		for (int j = 0; j < nUnk; ++j)
+			ensure_equals("Var(h" + std::to_string(i) + " - h" + std::to_string(j) + ")", variances[i * nUnk + j](0, 0), static_cast<double>(std::abs(i - j)), 1e-12);
+
+	// blocks of two rows, (h9 - h1, h4) and (h0, h9): Cov(h9 - h1, h4) = Cov(h9, h4) - Cov(h1, h4) = 5 - 2 = 3
+	TSparseMatrix J2(4, nUnk);
+	J2.insert(0, 1) = -1.0;
+	J2.insert(0, 9) = 1.0;
+	J2.insert(1, 4) = 1.0;
+	J2.insert(2, 0) = 1.0;
+	J2.insert(3, 9) = 1.0;
+	J2.makeCompressed();
+	Eigen::MatrixXd first(2, 2), second(2, 2);
+	first << 8.0, 3.0, 3.0, 5.0;
+	second << 1.0, 1.0, 1.0, 10.0;
+	provider->setVarianceFactor(4.0);
+	const auto blocks = provider->propagateBlocks(J2, 2);
+	provider->setVarianceFactor(1.0);
+	ensure_equals("two blocks", blocks.size(), static_cast<size_t>(2));
+	ensure("block (h9 - h1, h4) with the variance factor 4", maxAbs(blocks[0] - 4.0 * first) < 1e-12);
+	ensure("block (h0, h9) with the variance factor 4", maxAbs(blocks[1] - 4.0 * second) < 1e-12);
+
+	bool thrown = false;
+	try
+	{
+		provider->propagateBlocks(J2, 3);
+	}
+	catch (const std::invalid_argument &)
+	{
+		thrown = true;
+	}
+	ensure("rows are not a multiple of the block size", thrown);
+
+	thrown = false;
+	try
+	{
+		provider->propagateBlocks(TSparseMatrix(2, nUnk + 1), 1);
+	}
+	catch (const std::invalid_argument &)
+	{
+		thrown = true;
+	}
+	ensure("wrong number of columns", thrown);
+	ensure("no rows", provider->propagateBlocks(TSparseMatrix(0, nUnk), 3).empty());
+}
+
+template<>
+template<>
+void object::test<7>()
+{
+	set_test_name("Constraints: diagonal blocks of a propagation equal the dense constrained Qxx");
+
+	Chain chain(2, true);
+	const auto &provider = chain.rm.getCovarianceProvider();
+	ensure("provider", provider != nullptr);
+	const Eigen::MatrixXd Qref = chain.referenceQxx();
+
+	// two blocks of two rows: differences and mixed functions of unknowns that are far apart
+	TSparseMatrix J(4, chain.nUnk);
+	J.insert(0, 0) = -1.0;
+	J.insert(0, 39) = 1.0;
+	J.insert(1, 1) = 0.5;
+	J.insert(1, 20) = 2.0;
+	J.insert(2, 5) = 1.0;
+	J.insert(3, 12) = 3.0;
+	J.insert(3, 30) = -1.0;
+	J.makeCompressed();
+	const Eigen::MatrixXd Jd(J);
+	const Eigen::MatrixXd Cref = Jd * Qref * Jd.transpose();
+	const auto blocks = provider->propagateBlocks(J, 2);
+	ensure_equals("two blocks", blocks.size(), static_cast<size_t>(2));
+	for (int b = 0; b < 2; ++b)
+	{
+		const double err = maxAbs(blocks[b] - Cref.block(2 * b, 2 * b, 2, 2));
+		ensure("block " + std::to_string(b) + " equals dense (err " + str(err) + ")", err < 1e-9 * maxAbs(Cref));
+	}
 }
 } // namespace tut

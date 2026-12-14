@@ -5,6 +5,7 @@
 #include "TCovarianceProvider.h"
 
 #include <algorithm>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -108,6 +109,96 @@ void TCovarianceProvider::forwardSubstitution(double *W, std::vector<char> &reac
 			reached[it.index() - start] = 1;
 		}
 	}
+}
+
+std::vector<TDenseMatrix> TCovarianceProvider::propagateBlocks(const TSparseMatrix &J, int blockSize) const
+{
+	if (J.cols() != size())
+		throw std::invalid_argument("TCovarianceProvider: J has " + std::to_string(J.cols()) + " columns, expected " + std::to_string(size()) + ".");
+	if (blockSize <= 0 || J.rows() % blockSize != 0)
+		throw std::invalid_argument("TCovarianceProvider: the " + std::to_string(J.rows()) + " rows of J are not a multiple of the block size " + std::to_string(blockSize) + ".");
+
+	const int n = size();
+	const int nbBlocks = static_cast<int>(J.rows()) / blockSize;
+	std::vector<TDenseMatrix> blocks(nbBlocks, TDenseMatrix::Zero(blockSize, blockSize));
+
+	// the blocks sorted by the position of their first non-zero in the elimination order: the blocks of a chunk start close to each other
+	typedef Eigen::SparseMatrix<double, Eigen::RowMajor> TRowMajorSparse;
+	const TRowMajorSparse Jr = J;
+	std::vector<int> first(nbBlocks, n);
+	for (int r = 0; r < Jr.rows(); ++r)
+		for (TRowMajorSparse::InnerIterator it(Jr, r); it; ++it)
+			first[r / blockSize] = std::min(first[r / blockSize], position(static_cast<int>(it.col())));
+	std::vector<int> order(nbBlocks);
+	std::iota(order.begin(), order.end(), 0);
+	std::stable_sort(order.begin(), order.end(), [&first](int a, int b) { return first[a] < first[b]; });
+
+	// about 96 rows of J per pass through L, fewer when W with its up to n rows would exceed 128 MB
+	const int chunkColumns = static_cast<int>(std::min<long long>(96, 16000000LL / std::max(n, 1)));
+	const int blocksPerChunk = std::max(1, chunkColumns / blockSize);
+	std::vector<double> W; // row-major, one row per position from the start of the chunk on, one column per row of J in the chunk
+	std::vector<char> reached;
+	std::vector<double> sums(static_cast<size_t>(blocksPerChunk) * blockSize * blockSize);
+	for (int chunk = 0; chunk < nbBlocks; chunk += blocksPerChunk)
+	{
+		const int start = first[order[chunk]];
+		if (start == n)
+			break; // the remaining blocks have empty rows
+		const int nbChunkBlocks = std::min(blocksPerChunk, nbBlocks - chunk);
+		const int nbCols = nbChunkBlocks * blockSize;
+		W.assign(static_cast<size_t>(n - start) * nbCols, 0.0);
+		reached.assign(n - start, 0);
+		for (int i = 0; i < nbChunkBlocks; ++i)
+			for (int k = 0; k < blockSize; ++k)
+				for (TRowMajorSparse::InnerIterator it(Jr, order[chunk + i] * blockSize + k); it; ++it)
+				{
+					const int row = position(static_cast<int>(it.col())) - start;
+					W[static_cast<size_t>(row) * nbCols + i * blockSize + k] = fScaling(it.col()) * it.value();
+					reached[row] = 1;
+				}
+		forwardSubstitution(W.data(), reached, start, nbCols);
+
+		// lower triangle of W^T * Dl^{-1} * W for the columns of every block
+		std::fill(sums.begin(), sums.end(), 0.0);
+		for (int row = 0; row < n - start; ++row)
+		{
+			if (!reached[row])
+				continue;
+			const double inv = fInvDl(start + row);
+			const double *w = W.data() + static_cast<size_t>(row) * nbCols;
+			double *sum = sums.data();
+			for (int i = 0; i < nbChunkBlocks; ++i, w += blockSize, sum += blockSize * blockSize)
+				for (int a = 0; a < blockSize; ++a)
+				{
+					const double scaled = inv * w[a];
+					for (int b = 0; b <= a; ++b)
+						sum[a * blockSize + b] += scaled * w[b];
+				}
+		}
+		for (int i = 0; i < nbChunkBlocks; ++i)
+			for (int a = 0; a < blockSize; ++a)
+				for (int b = 0; b <= a; ++b)
+				{
+					const double value = sums[(static_cast<size_t>(i) * blockSize + a) * blockSize + b];
+					blocks[order[chunk + i]](a, b) = value;
+					blocks[order[chunk + i]](b, a) = value;
+				}
+	}
+
+	// constraints: Qxx = N2^{-1} - X * Sc^{-1} * X^T
+	if (fX.size() != 0)
+	{
+		const TDenseMatrix JX = J * fX;
+		for (int i = 0; i < nbBlocks; ++i)
+		{
+			const TDenseMatrix JXi = JX.middleRows(i * blockSize, blockSize);
+			const TDenseMatrix Q = blocks[i] - JXi * fScInv * JXi.transpose();
+			blocks[i] = 0.5 * (Q + Q.transpose());
+		}
+	}
+	for (auto &Q : blocks)
+		Q *= fVarianceFactor;
+	return blocks;
 }
 
 TDenseMatrix TCovarianceProvider::propagate(const TSparseMatrix &J) const

@@ -56,6 +56,11 @@ public:
 	Throws std::invalid_argument if J does not have size() columns. */
 	TDenseMatrix propagate(const TSparseMatrix &J) const;
 
+	/*! Returns the diagonal blocks of J * Qxx * J^T, times the variance factor: block i belongs to the rows
+	[i * blockSize, (i + 1) * blockSize) of J. The forward substitutions of about 96 rows of J share one pass through the factor.
+	Throws std::invalid_argument if J does not have size() columns or its number of rows is not a multiple of blockSize. */
+	std::vector<TDenseMatrix> propagateBlocks(const TSparseMatrix &J, int blockSize) const;
+
 	/*! Sets the factor applied to all results (e.g. sigma0^2 a posteriori) */
 	void setVarianceFactor(double factor) { fVarianceFactor = factor; }
 
