@@ -2,70 +2,63 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include <PlainTransform.h>
-#include <TOptionsCheck.h>
-
-#include  <SpatialObjFns.h>
-
-#include <TPlainDataParameters.h>
-#include <utils/PositionVectorUtils.h>
-
-#include <TDataParameters.h>
-#include <TRefFrameInfo.h>
-#include <TAngle.h>
-#include <TLength.h>
-#include <TPositionVector.h>
-#include <TSpatialPosition.h>
-#include <TSpatialPoint.h>
-
+#include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
-
 #include <string>
 
-#include <iostream>
-#include <sstream>
+#include <PlainTransform.h>
+#include <SpatialObjFns.h>
+#include <TAngle.h>
+#include <TDataParameters.h>
+#include <TLength.h>
+#include <TOptionsCheck.h>
+#include <TPlainDataParameters.h>
+#include <TPositionVector.h>
+#include <TRefFrameInfo.h>
+#include <TSpatialPoint.h>
+#include <TSpatialPosition.h>
+#include <utils/PositionVectorUtils.h>
 
 #ifdef USE_SWISSTOPO
-#using "ReframeLibWrapper.dll"
-#using "swisstopo.reframelib.dll"
-#using "swisstopo.data.dll"
+#	using "ReframeLibWrapper.dll"
+#	using "swisstopo.reframelib.dll"
+#	using "swisstopo.data.dll"
 using namespace System; // Object
 using namespace System::IO; // Path
 using namespace System::Reflection; // Assembly
 using namespace System::Runtime::InteropServices; // Marshal
 
-static Assembly^ AssemblyResolveWrapper(Object^ Sender, ResolveEventArgs^ args) 
+static Assembly ^ AssemblyResolveWrapper(Object ^ Sender, ResolveEventArgs ^ args)
 {
-	AssemblyName^ assemblyName = gcnew AssemblyName(args->Name);
-	if (assemblyName->Name == "ReframeLibWrapper") 
+	AssemblyName ^ assemblyName = gcnew AssemblyName(args->Name);
+	if (assemblyName->Name == "ReframeLibWrapper")
 	{
-		String^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "ReframeLibWrapper.dll");
+		String ^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "ReframeLibWrapper.dll");
 		return Assembly::LoadFile(path);
-	
 	}
 	return nullptr;
 }
 
-static Assembly^ AssemblyResolveLib(Object^ Sender, ResolveEventArgs^ args) 
+static Assembly ^ AssemblyResolveLib(Object ^ Sender, ResolveEventArgs ^ args)
 {
-	AssemblyName^ assemblyName = gcnew AssemblyName(args->Name);
-	if (assemblyName->Name == "swisstopo.reframelib") 
+	AssemblyName ^ assemblyName = gcnew AssemblyName(args->Name);
+	if (assemblyName->Name == "swisstopo.reframelib")
 	{
-		String^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "swisstopo.reframelib.dll");
+		String ^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "swisstopo.reframelib.dll");
 		return Assembly::LoadFile(path);
-		
 	}
 	return nullptr;
 }
-static Assembly^ AssemblyResolveData(Object^ Sender, ResolveEventArgs^ args)
+static Assembly ^ AssemblyResolveData(Object ^ Sender, ResolveEventArgs ^ args)
 {
-	AssemblyName^ assemblyName = gcnew AssemblyName(args->Name);
+	AssemblyName ^ assemblyName = gcnew AssemblyName(args->Name);
 	if (assemblyName->Name == "swisstopo.data")
-		{
-			String^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "swisstopo.data.dll");
-			return Assembly::LoadFile(path);
-		}
+	{
+		String ^ path = Path::Combine(Path::GetDirectoryName(Assembly::GetExecutingAssembly()->Location), "swisstopo.data.dll");
+		return Assembly::LoadFile(path);
+	}
 	return nullptr;
 }
 #endif
@@ -87,8 +80,13 @@ extern "C"
 	}
 #endif
 
-	SU_DECLSPEC int DLLAPI transformPoint(double *x_long, double *y_lat, double *z_h, const TPlainDataParameters *inputParams, const TPlainLocalSystemOrigin *inputLSO,
-		const TPlainDataParameters *outputParams, const TPlainLocalSystemOrigin *outputLSO)
+	SU_DECLSPEC int DLLAPI transformPoint(double *x_long,
+		double *y_lat,
+		double *z_h,
+		const TPlainDataParameters *inputParams,
+		const TPlainLocalSystemOrigin *inputLSO,
+		const TPlainDataParameters *outputParams,
+		const TPlainLocalSystemOrigin *outputLSO)
 	{
 #ifdef USE_SWISSTOPO
 		Initialize();

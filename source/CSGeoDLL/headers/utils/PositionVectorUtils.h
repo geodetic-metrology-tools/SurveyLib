@@ -14,29 +14,23 @@ class TDataParameters;
 
 namespace utils
 {
-    /**
-     * Function for building a SurveyLib TPositionVector in a given
-     * coordinate system from the provided points.
-     * RATIONALE: SurveyLib provides functionality for transforming
-     *     a TSpatialPoint from one reference frame to another. However
-     *     the user of the DLL cannot pass a TSpatialPoint. Thus it is
-     *     necessary to build the TPositionVector comprising the TSpatialPoint.
-     *     There are three possible coordinate systems.
-     */
-    TPositionVector getPositionVector(
-        double x_long, double y_lat, double z_h, 
-        const TDataParameters & dp);
-    
+/**
+ * Function for building a SurveyLib TPositionVector in a given
+ * coordinate system from the provided points.
+ * RATIONALE: SurveyLib provides functionality for transforming
+ *     a TSpatialPoint from one reference frame to another. However
+ *     the user of the DLL cannot pass a TSpatialPoint. Thus it is
+ *     necessary to build the TPositionVector comprising the TSpatialPoint.
+ *     There are three possible coordinate systems.
+ */
+TPositionVector getPositionVector(double x_long, double y_lat, double z_h, const TDataParameters &dp);
 
-    /**
-     * Function for extracting raw coordinates in a given coordinate system
-     * from the provided TSpatialPosition.
-     * This function basically does the inverse operation to the getPositionVector
-     */
-    void extractCoordinates(
-        const TSpatialPosition & position,
-        double * x_long, double * y_lat, double * z_h,
-        const TDataParameters & dp);
-}
+/**
+ * Function for extracting raw coordinates in a given coordinate system
+ * from the provided TSpatialPosition.
+ * This function basically does the inverse operation to the getPositionVector
+ */
+void extractCoordinates(const TSpatialPosition &position, double *x_long, double *y_lat, double *z_h, const TDataParameters &dp);
+} // namespace utils
 
 #endif

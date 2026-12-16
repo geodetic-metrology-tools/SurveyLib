@@ -12,7 +12,6 @@
 struct TPlainDataParameters;
 struct TPlainLocalSystemOrigin;
 
-
 /**
  * Transform the point from one reference frame to another.
  *
@@ -35,33 +34,33 @@ struct TPlainLocalSystemOrigin;
  *                     the local system origin needed for the MLA systems
  * \return Status code - values defined in EStatusCode
  */
-extern "C" SU_DECLSPEC int DLLAPI transformPoint(
-	double * x_long, double * y_lat, double * z_h,
-	const TPlainDataParameters * inputParams,
-    const TPlainLocalSystemOrigin * inputLSO,
-	const TPlainDataParameters * outputParams,
-    const TPlainLocalSystemOrigin * outputLSO
-	);
+extern "C" SU_DECLSPEC int DLLAPI transformPoint(double *x_long,
+	double *y_lat,
+	double *z_h,
+	const TPlainDataParameters *inputParams,
+	const TPlainLocalSystemOrigin *inputLSO,
+	const TPlainDataParameters *outputParams,
+	const TPlainLocalSystemOrigin *outputLSO);
 
 enum EStatusCode
 {
-    kOk = 0,
-    kInvalidInputRefFrame = 1,
-    kInvalidOutputRefFrame = 2,
-    kInvalidInputCoordSys = 3,
-    kInvalidOutputCoordSys = 4,
-    kMissingInputLSO = 5,
-    kMissingOutputLSO = 6,
-    kSuperfluousInputLSO = 7,
-    kSuperfluousOutputLSO = 8,
-    kInvalidInputAngUnits = 9,
-    kInvalidOutputAngUnits = 10,
-    kCannotSetupTDataParameters = 11,
+	kOk = 0,
+	kInvalidInputRefFrame = 1,
+	kInvalidOutputRefFrame = 2,
+	kInvalidInputCoordSys = 3,
+	kInvalidOutputCoordSys = 4,
+	kMissingInputLSO = 5,
+	kMissingOutputLSO = 6,
+	kSuperfluousInputLSO = 7,
+	kSuperfluousOutputLSO = 8,
+	kInvalidInputAngUnits = 9,
+	kInvalidOutputAngUnits = 10,
+	kCannotSetupTDataParameters = 11,
 	kTransformError = 12,
-    kMissingInputEpoch = 13,
-    kMissingInputSolution = 14,
-    kMissingOutputEpoch = 15,
-    kMissingOutputSolution = 16,
+	kMissingInputEpoch = 13,
+	kMissingInputSolution = 14,
+	kMissingOutputEpoch = 15,
+	kMissingOutputSolution = 16,
 	kBadInputTRF = 17,
 	kBadOutputTRF = 18
 };

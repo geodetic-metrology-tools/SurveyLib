@@ -8,6 +8,7 @@
 #define CSGEODLL_T_PLAIN_DATA_PARAMETERS_H_b34c08fd435f4e4596bbdace8a678014
 
 #include <string>
+
 #include <TConstants.h>
 
 /**
@@ -23,11 +24,11 @@
  */
 struct TPlainLocalSystemOrigin
 {
-    double fX;
-    double fY;
-    double fZ;
-    double fGisement; /*!< in gons */
-    double fSlope; /*!< in radians */
+	double fX;
+	double fY;
+	double fZ;
+	double fGisement; /*!< in gons */
+	double fSlope; /*!< in radians */
 };
 
 /**
@@ -38,8 +39,8 @@ struct TPlainDataParameters
 {
 	int fRefFrame; /*!< Check TRefSystemFactory::ERefFrame for valid values */
 	int fCoordSys; /*!< Check TCoordSysFactory::ECoordSys for valid values */
-    int fAngUnits; /*!< Check TAngle::EUnits for valid values */
-    double fEpoch = NO_VALf; /*!< Epoch of the coordinates in decimal years */
+	int fAngUnits; /*!< Check TAngle::EUnits for valid values */
+	double fEpoch = NO_VALf; /*!< Epoch of the coordinates in decimal years */
 	const char *fSolution = ""; /*!< Specific solution for terrestrial reference frame */
 };
 

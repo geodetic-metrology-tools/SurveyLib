@@ -8,12 +8,12 @@
 
 #ifndef __linux__
 
-	#define SU_DECLSPEC __declspec(dllexport)
-	#define DLLAPI __cdecl
+#	define SU_DECLSPEC __declspec(dllexport)
+#	define DLLAPI __cdecl
 
 #else
 
-	#define DLLAPI
-	#define SU_DECLSPEC
+#	define DLLAPI
+#	define SU_DECLSPEC
 
 #endif

@@ -23,21 +23,18 @@ struct TPlainLocalSystemOrigin;
 class SU_DECLSPEC TOptionsCheck
 {
 public:
-    /**
-     * Attempt to validate the parameters and populate the resulting
-     * TDataParameters.
-     * \throw EStatusCode on error
-     */
-    TOptionsCheck(
-        const TPlainDataParameters & inputParams,
-        const TPlainLocalSystemOrigin * inputLSO,
-        const TPlainDataParameters & outputParams,
-        const TPlainLocalSystemOrigin * outputLSO);
-    const TDataParameters & getInputDataParameters() const;
-    const TDataParameters & getOutputDataParameters() const;
+	/**
+	 * Attempt to validate the parameters and populate the resulting
+	 * TDataParameters.
+	 * \throw EStatusCode on error
+	 */
+	TOptionsCheck(const TPlainDataParameters &inputParams, const TPlainLocalSystemOrigin *inputLSO, const TPlainDataParameters &outputParams, const TPlainLocalSystemOrigin *outputLSO);
+	const TDataParameters &getInputDataParameters() const;
+	const TDataParameters &getOutputDataParameters() const;
+
 private:
-    TDataParameters fInputDataParameters;
-    TDataParameters fOutputDataParameters;
+	TDataParameters fInputDataParameters;
+	TDataParameters fOutputDataParameters;
 };
 
 #endif
