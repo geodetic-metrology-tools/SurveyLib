@@ -49,32 +49,32 @@ public:
 	 *
 	 * @note This method must be overriden.
 	 */
-	virtual void log(const LogMessage& message) = 0;
+	virtual void log(const LogMessage &message) = 0;
 
 	/**
-	* Set the minimum importance of logged messages that should be received by the handler.
-	*
-	* You can give the minimum of importance before the messages are sent to the handler. The order is
-	* as follow (defined in the enum LogMessage::Type):
-	* 1. LogMessage::Type::DEBUG
-	* 2. LogMessage::Type::INFO
-	* 3. LogMessage::Type::WARNING
-	* 4. LogMessage::Type::CRITICAL
-	* 5. LogMessage::Type::FATAL
-	*
-	* It means that if you set the minimum to LogMessage::Type::CRITICAL, only critical and fatal messages
-	* will be sent to the handler, all others will be silently ignored. Default min is LogMessage::Type::WARNING.
-	*
-	* @param type the minimum level of importance to set
-	* @see getThreshold()
-	*/
+	 * Set the minimum importance of logged messages that should be received by the handler.
+	 *
+	 * You can give the minimum of importance before the messages are sent to the handler. The order is
+	 * as follow (defined in the enum LogMessage::Type):
+	 * 1. LogMessage::Type::DEBUG
+	 * 2. LogMessage::Type::INFO
+	 * 3. LogMessage::Type::WARNING
+	 * 4. LogMessage::Type::CRITICAL
+	 * 5. LogMessage::Type::FATAL
+	 *
+	 * It means that if you set the minimum to LogMessage::Type::CRITICAL, only critical and fatal messages
+	 * will be sent to the handler, all others will be silently ignored. Default min is LogMessage::Type::WARNING.
+	 *
+	 * @param type the minimum level of importance to set
+	 * @see getThreshold()
+	 */
 	void setThreshold(LogMessage::Type type) noexcept { _threshold = type; }
 	/**
 	 * @return the threshold
 	 * @see setThreshold()
 	 */
 	LogMessage::Type getThreshold() const noexcept { return _threshold; }
-	
+
 protected:
 	/** The minimum level of importance to send messages to the handlers. */
 	LogMessage::Type _threshold = LogMessage::Type::WARNING;

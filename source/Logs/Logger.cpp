@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "Logger.hpp"
+
 #include <algorithm>
 #include <functional>
 #include <unordered_set>
 
 #include "ILogHandler.hpp"
-#include "Logger.hpp"
 
 class Logger::_Logger_pimpl
 {
@@ -20,7 +21,7 @@ public:
 	size_t warningnumber = 0;
 };
 
-Logger & Logger::getLogger()
+Logger &Logger::getLogger()
 {
 	static Logger instance;
 	return instance;
@@ -28,27 +29,28 @@ Logger & Logger::getLogger()
 
 Logger::~Logger() = default;
 
-void Logger::log(const LogMessage & message)
+void Logger::log(const LogMessage &message)
 {
 	if (message.getType() == LogMessage::Type::WARNING)
 		_pimpl->warningnumber++;
 	else if (message.getType() >= LogMessage::Type::CRITICAL)
 		_pimpl->errornumber++;
-	for (auto& h : _pimpl->handlers)
+	for (auto &h : _pimpl->handlers)
 	{
 		if (message.getType() >= h->getThreshold())
 			h->log(message);
 	}
 }
 
-void Logger::addHandlers(ILogHandler * handler)
+void Logger::addHandlers(ILogHandler *handler)
 {
 	_pimpl->handlers.emplace(handler);
 }
 
-void Logger::removeHandler(ILogHandler * handler)
+void Logger::removeHandler(ILogHandler *handler)
 {
-	auto it = std::find_if(std::begin(_pimpl->handlers), std::end(_pimpl->handlers), [&handler](const std::unique_ptr<ILogHandler> &h) -> bool { return h.get() == handler; });
+	auto it = std::find_if(
+		std::begin(_pimpl->handlers), std::end(_pimpl->handlers), [&handler](const std::unique_ptr<ILogHandler> &h) -> bool { return h.get() == handler; });
 	if (it != std::end(_pimpl->handlers))
 		_pimpl->handlers.erase(it);
 }

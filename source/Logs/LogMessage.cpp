@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "LogMessage.hpp"
+
 #include <chrono>
 #include <ctime>
 #include <iomanip>
 
 #include "Logger.hpp"
-#include "LogMessage.hpp"
 
 class LogMessage::_LogMessage_pimpl
 {
@@ -28,29 +29,18 @@ public:
 	const bool callLogger = false;
 };
 
-LogMessage::LogMessage(Type t, std::string msg) : _pimpl(new _LogMessage_pimpl{
-	t,
-	std::move(msg),
-	std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())
-	})
+LogMessage::LogMessage(Type t, std::string msg) : _pimpl(new _LogMessage_pimpl{t, std::move(msg), std::chrono::system_clock::to_time_t(std::chrono::system_clock::now())})
 {
 }
 
-LogMessage::LogMessage(Type t, std::string file, int line, std::string func, std::string msg, bool callLoggerOnDestruct) : _pimpl(new _LogMessage_pimpl{
-	t,
-	std::move(msg),
-	std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()),
-	std::move(file),
-	line,
-	std::move(func),
-	callLoggerOnDestruct
-	})
+LogMessage::LogMessage(Type t, std::string file, int line, std::string func, std::string msg, bool callLoggerOnDestruct) :
+	_pimpl(new _LogMessage_pimpl{t, std::move(msg), std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()), std::move(file), line, std::move(func), callLoggerOnDestruct})
 {
 }
 
 LogMessage::LogMessage(LogMessage &&) = default;
 
-LogMessage & LogMessage::operator=(LogMessage &&) = default;
+LogMessage &LogMessage::operator=(LogMessage &&) = default;
 
 LogMessage::~LogMessage()
 {
@@ -58,13 +48,13 @@ LogMessage::~LogMessage()
 		Logger::getLogger().log(*this);
 }
 
-LogMessage & LogMessage::operator<<(std::basic_ostream<char, std::char_traits<char>>&(*)(std::basic_ostream<char, std::char_traits<char>>&))
+LogMessage &LogMessage::operator<<(std::basic_ostream<char, std::char_traits<char>> &(*)(std::basic_ostream<char, std::char_traits<char>> &))
 {
 	_pimpl->message += '\n';
 	return *this;
 }
 
-std::string LogMessage::getDate(const std::string & format) const
+std::string LogMessage::getDate(const std::string &format) const
 {
 #ifdef _MSC_VER
 #	define LOCALTIME(time, timeres) localtime_s((timeres), (time))
@@ -98,7 +88,7 @@ void LogMessage::setMessage(std::string msg) noexcept
 	_pimpl->message = std::move(msg);
 }
 
-const std::string & LogMessage::getMessage() const noexcept
+const std::string &LogMessage::getMessage() const noexcept
 {
 	return _pimpl->message;
 }
@@ -108,7 +98,7 @@ void LogMessage::setFile(std::string file) noexcept
 	_pimpl->file = std::move(file);
 }
 
-const std::string & LogMessage::getFile() const noexcept
+const std::string &LogMessage::getFile() const noexcept
 {
 	return _pimpl->file;
 }
@@ -128,7 +118,7 @@ void LogMessage::setFunction(std::string func) noexcept
 	_pimpl->function = std::move(func);
 }
 
-const std::string & LogMessage::getFunction() const noexcept
+const std::string &LogMessage::getFunction() const noexcept
 {
 	return _pimpl->function;
 }

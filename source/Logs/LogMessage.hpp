@@ -8,8 +8,8 @@
 #define LOGMESSAGE_HPP
 
 #include <memory>
-#include <string>
 #include <sstream>
+#include <string>
 
 #include "LogLibGlobals.hpp"
 
@@ -60,7 +60,8 @@ public:
 	 *
 	 * Related function: operator<<(std::ostream& stream, const LogMessage::Type& type)
 	 */
-	enum class Type {
+	enum class Type
+	{
 		/** Debug messages, only useful for the developers. */
 		DEBUG,
 		/** Info messages, only useful to see informations. */
@@ -94,18 +95,18 @@ public:
 	 *                             This is true when the LogMessage has been created with a macro, otherwise you should let it to false.
 	 */
 	LogMessage(Type t, std::string file, int line, std::string func, std::string msg = "", bool callLoggerOnDestruct = false);
-	LogMessage(const LogMessage&) = delete; // can't copy
-	LogMessage(LogMessage&&);
-	LogMessage& operator=(const LogMessage&) = delete;
-	LogMessage& operator=(LogMessage&&);
+	LogMessage(const LogMessage &) = delete; // can't copy
+	LogMessage(LogMessage &&);
+	LogMessage &operator=(const LogMessage &) = delete;
+	LogMessage &operator=(LogMessage &&);
 
 	~LogMessage();
 
 	/** Append the object to the message. */
-	template <class T>
-	LogMessage& operator<<(const T& tolog);
+	template<class T>
+	LogMessage &operator<<(const T &tolog);
 	/** Manage the std::endl case. */
-	LogMessage& operator<<(std::basic_ostream<char, std::char_traits<char>>& (*)(std::basic_ostream<char, std::char_traits<char>>&));
+	LogMessage &operator<<(std::basic_ostream<char, std::char_traits<char>> &(*)(std::basic_ostream<char, std::char_traits<char>> &));
 
 	/**
 	 * Return the date of creation of the message as a string.
@@ -113,7 +114,7 @@ public:
 	 * @param format the format of the date, by default "%c" (standard date and time string). See the documentation of `std::put_time` for more info.
 	 * @return the date of creation as a string
 	 */
-	std::string getDate(const std::string& format="%c") const;
+	std::string getDate(const std::string &format = "%c") const;
 	/**
 	 * Gives the context.
 	 *
@@ -126,13 +127,13 @@ public:
 	void setType(Type t) noexcept;
 	Type getType() const noexcept;
 	void setMessage(std::string msg) noexcept;
-	const std::string& getMessage() const noexcept;
+	const std::string &getMessage() const noexcept;
 	void setFile(std::string file) noexcept;
-	const std::string& getFile() const noexcept;
+	const std::string &getFile() const noexcept;
 	void setLine(const int line) noexcept;
 	int getLine() const noexcept;
 	void setFunction(std::string func) noexcept;
-	const std::string& getFunction() const noexcept;
+	const std::string &getFunction() const noexcept;
 
 private:
 	/** pimpl */
@@ -151,8 +152,8 @@ private:
  * - LogMessage::Type::CRITICAL gives `"ERROR"` *(notice the difference)*
  * - LogMessage::Type::FATAL gives `"FATAL"`
  */
-template <class T>
-T& operator<<(T& stream, const LogMessage::Type& type)
+template<class T>
+T &operator<<(T &stream, const LogMessage::Type &type)
 {
 	switch (type)
 	{
@@ -176,7 +177,7 @@ T& operator<<(T& stream, const LogMessage::Type& type)
 }
 
 template<class T>
-LogMessage& LogMessage::operator<<(const T& tolog)
+LogMessage &LogMessage::operator<<(const T &tolog)
 {
 	std::ostringstream str;
 	str << tolog;

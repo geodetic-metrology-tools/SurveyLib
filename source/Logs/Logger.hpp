@@ -153,7 +153,7 @@ class ILogHandler;
  * @code{cpp}
  * logDebug() << "function worked as expected:" << (int) i;
  * @endcode
- * 
+ *
  * @ingroup logs
  * @see LogMessage, Logger
  */
@@ -166,7 +166,7 @@ class ILogHandler;
  * @code{cpp}
  * logInfo() << "current step:" << (int) i;
  * @endcode
- * 
+ *
  * @ingroup logs
  * @see LogMessage, Logger
  */
@@ -179,7 +179,7 @@ class ILogHandler;
  * @code{cpp}
  * logWarning() << "Bad entry (expected positive number):" << (int) i;
  * @endcode
- * 
+ *
  * @ingroup logs
  * @see LogMessage, Logger
  */
@@ -192,7 +192,7 @@ class ILogHandler;
  * @code{cpp}
  * logCritical() << "An error occurred:" << (int) i;
  * @endcode
- * 
+ *
  * @ingroup logs
  * @see LogMessage, Logger
  */
@@ -205,7 +205,7 @@ class ILogHandler;
  * @code{cpp}
  * logFatal() << "unrecoverrable error:" << (int) i;
  * @endcode
- * 
+ *
  * @ingroup logs
  * @see LogMessage, Logger
  */
@@ -253,12 +253,12 @@ class SULIB_SHARED_EXPORT Logger
 {
 public:
 	/** @return the instance of the Logger (singleton) */
-	static Logger& getLogger();
+	static Logger &getLogger();
 
-	Logger(const Logger&) = delete; // can't copy
-	Logger(const Logger&&) = delete;
-	Logger& operator=(const Logger&) = delete;
-	Logger& operator=(const Logger&&) = delete;
+	Logger(const Logger &) = delete; // can't copy
+	Logger(const Logger &&) = delete;
+	Logger &operator=(const Logger &) = delete;
+	Logger &operator=(const Logger &&) = delete;
 
 	~Logger();
 
@@ -278,7 +278,7 @@ public:
 	 * @param message the message to log
 	 * @see LogMessage, ILogHandler::log()
 	 */
-	void log(const LogMessage& message);
+	void log(const LogMessage &message);
 	/**
 	 * Add a handler to which the logged messages will be sent.
 	 *
@@ -288,7 +288,7 @@ public:
 	 * @param handler the handler to register
 	 * @see removeHandler(), clearHandlers(), ILogHandler
 	 */
-	void addHandlers(ILogHandler * handler);
+	void addHandlers(ILogHandler *handler);
 	/**
 	 * Add handlers.
 	 *
@@ -296,12 +296,16 @@ public:
 	 * @see addHandlers()
 	 */
 	template<class... Ts>
-	void addHandlers(ILogHandler* handler, Ts... rest) { addHandlers(handler); addHandlers(rest...); }
+	void addHandlers(ILogHandler *handler, Ts... rest)
+	{
+		addHandlers(handler);
+		addHandlers(rest...);
+	}
 	/**
 	 * @param handler the handler to remove
 	 * @see addHandlers(), clearHandlers(), ILogHandler
 	 */
-	void removeHandler(ILogHandler * handler);
+	void removeHandler(ILogHandler *handler);
 	/** @see addHandlers(), removeHandler(), ILogHandler */
 	void clearHandlers() noexcept;
 

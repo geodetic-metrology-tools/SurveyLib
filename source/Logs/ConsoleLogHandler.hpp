@@ -31,7 +31,7 @@ public:
 	 * If the message is LogMessage::Type::WARNING or below, the message is printed in `std::cout`.
 	 * Otherwise, the message is printed in `std::cerr`.
 	 */
-	virtual void log(const LogMessage& message) override;
+	virtual void log(const LogMessage &message) override;
 };
 
 #endif // CONSOLELOGHANDLER_HPP
