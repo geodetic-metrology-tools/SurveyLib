@@ -284,7 +284,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 			else
 			{
 				TSparseMatrix SBInvPv = S * B * InvPv;
-				QvvDiag = SBInvPv.diagonal() - diagMQxxMT;
+				QvvDiag = -SBInvPv.diagonal() - diagMQxxMT;
 			}
 			ZReliability = QvvDiag.cwiseProduct(Pv.diagonal());
 		}

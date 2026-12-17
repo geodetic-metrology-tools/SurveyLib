@@ -140,4 +140,42 @@ void object::test<3>()
 	ensure_equals("Qxx(0,1)", rm.getUnkCovarMtrxElmt(0, 1), 1.0 / 3.0, 1e-12);
 	ensure_equals("Qxx(1,1)", rm.getUnkCovarMtrxElmt(1, 1), 2.0 / 3.0, 1e-12);
 }
+
+template<>
+template<>
+void object::test<4>()
+{
+	set_test_name("Qvv with two observations in one equation");
+
+	/*
+		x = l1 + l2 and x = l3 with l = (1, 2, 6), unit weights, x0 = 0: A = (1, 1)^T, B = (-1 -1 0; 0 0 -1), W = (-3, -6).
+		The only condition l1 + l2 - l3 = 0 has the misclosure -3, shared equally: v = (1, 1, -1), x = 5.
+		Each residual is a third of the misclosure, whose variance is 3, so diag(Qvv) = 1/3.
+	*/
+	TLSInputMatrices im;
+	im.initMatrices(UEOIndices(1, 2, 3, 0));
+	im.addWeightMtrxBlock(0, Eigen::Matrix3d::Identity());
+	im.addSecondDgnMtrxBlock(0, 0, Eigen::RowVector2d(-1.0, -1.0));
+	im.addSecondDgnMtrxBlock(1, 2, Eigen::MatrixXd::Constant(1, 1, -1.0));
+	im.addFirstDgnMtrxElement(0, 0, 1.0);
+	im.addFirstDgnMtrxElement(1, 0, 1.0);
+	im.setMisclosureVectorElement(0, -3.0);
+	im.setMisclosureVectorElement(1, -6.0);
+	im.finalizeMatrices();
+	ensure_not("B is not block-diagonal", im.getSecondDgnBlockDiagStatus());
+
+	TLSResultsMatrices rm(UEOIndices(1, 2, 3, 0));
+	TLSUniversalMtdComputer computer;
+	ensure("computeResults", computer.computeResults(&im, &rm));
+	ensure("calcResidusAndVarCovMatrix", computer.calcResidusAndVarCovMatrix(&im, &rm));
+	ensure_equals("x", (*rm.getSolutionVectByConst())(0), 5.0, 1e-12);
+	ensure_equals("v0", rm.getResidualsVctrElmt(0), 1.0, 1e-12);
+	ensure_equals("v1", rm.getResidualsVctrElmt(1), 1.0, 1e-12);
+	ensure_equals("v2", rm.getResidualsVctrElmt(2), -1.0, 1e-12);
+	for (int i = 0; i < 3; ++i)
+	{
+		ensure_equals("Qvv", rm.getResCovarDiagElmt(i), 1.0 / 3.0, 1e-12);
+		ensure_equals("z", (*rm.getZReliabilityVectByConst())(i), 1.0 / 3.0, 1e-12);
+	}
+}
 } // namespace tut
