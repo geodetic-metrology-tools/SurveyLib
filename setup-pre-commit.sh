@@ -50,13 +50,13 @@ fi
 echo "pre-commit installed successfully"
 echo ""
 
-# Install git hooks
+# Install the pre-commit hook only, matching a working LGC checkout.
+# Also installing the commit-msg hook makes pre-commit 4 run most checks
+# a second time, because those hooks are eligible for every stage.
 echo "Installing git hooks..."
 if command -v pre-commit &> /dev/null; then
     pre-commit install
-    pre-commit install --hook-type commit-msg
     echo "Git hooks installed successfully"
-    echo "Commit message hooks installed (for Signed-off-by check)"
     echo ""
     echo "Hooks run on the files in each commit. They are not run on the whole tree during setup."
 else
