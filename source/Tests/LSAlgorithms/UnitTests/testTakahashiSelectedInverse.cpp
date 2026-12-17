@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include <algorithm>
 #include <cmath>
 #include <random>
 #include <set>
@@ -193,6 +194,8 @@ void object::test<3>()
 	ensure_equals("M^T*M pattern included in N's selected entries", missingEntries(pattern, selectedInverse(N, nullptr)), 0);
 	const double errDiag = maxRelErrorDiagMQMt(M, Q, Qdense);
 	ensure("diag(M Q M^T) equals dense (rel err " + str(errDiag) + ")", errDiag < 1e-9);
+	const double errDiagFactor = maxRelErrorDiagMQMt(M, selectedInverse(N, nullptr), Qdense);
+	ensure("diag(M Q M^T) from the factor's pattern equals dense (rel err " + str(errDiagFactor) + ")", errDiagFactor < 1e-9);
 }
 
 template<>
@@ -231,5 +234,45 @@ void object::test<4>()
 	ensure_equals("M^T*M pattern included in N2's selected entries", missingEntries(pattern, selectedInverse(N2, nullptr)), 0);
 	const double errDiag = maxRelErrorDiagMQMt(M, Q, Qdense);
 	ensure("diag(M Q M^T) equals dense (rel err " + str(errDiag) + ")", errDiag < 1e-9);
+	const double errDiagFactor = maxRelErrorDiagMQMt(M, selectedInverse(N2, nullptr), Qdense);
+	ensure("diag(M Q M^T) from the factor's pattern equals dense (rel err " + str(errDiagFactor) + ")", errDiagFactor < 1e-9);
+}
+
+template<>
+template<>
+void object::test<5>()
+{
+	set_test_name("The factor's pattern alone and an empty added pattern give the same matrix");
+
+	std::mt19937 gen(5);
+	const int nUnk = 400;
+	TSparseMatrix A = randomSparse(1200, nUnk, 4, gen);
+	TSparseMatrix N = A.transpose() * A;
+	for (int i = 0; i < nUnk; ++i)
+		N.coeffRef(i, i) += 1e-3;
+	N.makeCompressed();
+
+	const TSparseMatrix noEntries(nUnk, nUnk);
+	const TSparseMatrix Q = selectedInverse(N, nullptr);
+	const TSparseMatrix Qref = selectedInverse(N, &noEntries);
+	ensure("compressed", Q.isCompressed());
+	ensure_equals("number of entries", Q.nonZeros(), Qref.nonZeros());
+	ensure("more entries than N", Q.nonZeros() > N.nonZeros());
+
+	const double tol = 1e-12 * Eigen::Map<const TVector>(Qref.valuePtr(), Qref.nonZeros()).cwiseAbs().maxCoeff();
+	bool sameRows = true;
+	double maxDiff = 0.0;
+	for (int c = 0; c < nUnk; ++c)
+	{
+		TSparseMatrix::InnerIterator it(Q, c), ref(Qref, c);
+		for (; it && ref; ++it, ++ref)
+		{
+			sameRows = sameRows && it.row() == ref.row();
+			maxDiff = std::max(maxDiff, std::abs(it.value() - ref.value()));
+		}
+		sameRows = sameRows && !it && !ref;
+	}
+	ensure("same rows in every column, ascending", sameRows);
+	ensure("same values (max diff " + str(maxDiff) + ")", maxDiff <= tol);
 }
 } // namespace tut

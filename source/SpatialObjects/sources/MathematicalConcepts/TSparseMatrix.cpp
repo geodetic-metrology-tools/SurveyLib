@@ -10,6 +10,7 @@
 #include <iostream>
 #include <set>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -406,8 +407,123 @@ TVector diagMQMt(const TSparseMatrix &M, const TSparseMatrix &Q)
 	return result;
 }
 
+// Selected inverse on the pattern of the factor itself. Reads L in place and keeps one value per entry of L
+// until Q is written in the original ordering.
+static TSparseMatrix selectedInverseOnFactorPattern(const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt, const TVector &scalingVector)
+{
+	using StorageIndex = TSparseMatrix::StorageIndex;
+	const TSparseMatrix &L = ldlt.matrixL().nestedExpression(); // strictly lower triangle by columns, rows ascending
+	const TVector D = ldlt.vectorD();
+	const StorageIndex n = static_cast<StorageIndex>(D.size());
+	const StorageIndex *Lp = L.outerIndexPtr();
+	const StorageIndex *Li = L.innerIndexPtr();
+	const double *Lx = L.valuePtr();
+
+	// Q in the ordering of the factorization: Qlow on the entries of L, Qdiag on the diagonal
+	std::vector<double> Qlow(L.nonZeros());
+	std::vector<double> Qdiag(n);
+
+	// Takahashi recursion (Erisman-Tinney), columns right to left, with S_j = rows of column j of L:
+	// Q(i,j) = -sum_{k in S_j} L(k,j) * Q(i,k) for i in S_j, then Q(j,j) = 1/D(j) - sum_{k in S_j} L(k,j) * Q(k,j).
+	// Q(a,b) of two rows a > b of S_j is an entry of column b. It enters Q(a,j) with L(b,j) and Q(b,j) with L(a,j),
+	// which adds up the terms of every sum with k ascending.
+	std::vector<double> q;
+	for (StorageIndex j = n - 1; j >= 0; --j)
+	{
+		const StorageIndex *Sj = Li + Lp[j];
+		const double *Lj = Lx + Lp[j];
+		const StorageIndex m = Lp[j + 1] - Lp[j];
+		q.assign(m, 0.0);
+		for (StorageIndex tb = 0; tb < m; ++tb)
+		{
+			const StorageIndex b = Sj[tb];
+			q[tb] -= Lj[tb] * Qdiag[b];
+			const StorageIndex *p = Li + Lp[b];
+			const StorageIndex *const pEnd = Li + Lp[b + 1];
+			const bool bisect = (pEnd - p) > 8 * (m - tb); // column b is much longer than the rest of S_j
+			for (StorageIndex ta = tb + 1; ta < m && p != pEnd; ++ta)
+			{
+				const StorageIndex a = Sj[ta];
+				if (bisect)
+					p = std::lower_bound(p, pEnd, a);
+				else
+					while (p != pEnd && *p < a)
+						++p;
+				if (p == pEnd || *p != a)
+					continue;
+				const double Qab = Qlow[p - Li];
+				q[ta] -= Lj[tb] * Qab;
+				q[tb] -= Lj[ta] * Qab;
+			}
+		}
+		double qjj = 1.0 / D[j];
+		for (StorageIndex t = 0; t < m; ++t)
+		{
+			Qlow[Lp[j] + t] = q[t];
+			qjj -= Lj[t] * q[t];
+		}
+		Qdiag[j] = qjj;
+	}
+
+	// Q = D_s * P^T * Q_perm * P * D_s in the original ordering, both triangles
+	const auto &Pinv = ldlt.permutationPinv().indices();
+	auto unknownAt = [&Pinv](StorageIndex position) { return Pinv.size() > 0 ? Pinv[position] : position; };
+	std::vector<StorageIndex> next(n, 1); // entries per column, counting the diagonal
+	for (StorageIndex b = 0; b < n; ++b)
+	{
+		next[unknownAt(b)] += Lp[b + 1] - Lp[b];
+		for (StorageIndex p = Lp[b]; p < Lp[b + 1]; ++p)
+			++next[unknownAt(Li[p])];
+	}
+	TSparseMatrix Q(n, n);
+	Q.resizeNonZeros(2 * L.nonZeros() + n);
+	StorageIndex *Qp = Q.outerIndexPtr();
+	StorageIndex *Qi = Q.innerIndexPtr();
+	double *Qx = Q.valuePtr();
+	for (StorageIndex c = 0; c < n; ++c)
+	{
+		Qp[c + 1] = Qp[c] + next[c];
+		next[c] = Qp[c];
+	}
+	auto put = [&](StorageIndex row, StorageIndex col, double value) {
+		const StorageIndex k = next[col]++;
+		Qi[k] = row;
+		Qx[k] = (value * scalingVector[row]) * scalingVector[col];
+	};
+	for (StorageIndex b = 0; b < n; ++b)
+	{
+		const StorageIndex ub = unknownAt(b);
+		put(ub, ub, Qdiag[b]);
+		for (StorageIndex p = Lp[b]; p < Lp[b + 1]; ++p)
+		{
+			const StorageIndex ua = unknownAt(Li[p]);
+			put(ua, ub, Qlow[p]);
+			put(ub, ua, Qlow[p]);
+		}
+	}
+
+	// rows of every column in ascending order
+	std::vector<std::pair<StorageIndex, double>> column;
+	for (StorageIndex c = 0; c < n; ++c)
+	{
+		column.clear();
+		for (StorageIndex k = Qp[c]; k < Qp[c + 1]; ++k)
+			column.emplace_back(Qi[k], Qx[k]);
+		std::sort(column.begin(), column.end(), [](const auto &lhs, const auto &rhs) { return lhs.first < rhs.first; });
+		for (StorageIndex k = Qp[c]; k < Qp[c + 1]; ++k)
+		{
+			Qi[k] = column[k - Qp[c]].first;
+			Qx[k] = column[k - Qp[c]].second;
+		}
+	}
+	return Q;
+}
+
 TSparseMatrix takahashiSelectedInverse(const Eigen::SimplicialLDLT<TSparseMatrix> &ldlt, const TVector &scalingVector, const TSparseMatrix *augmentedPattern)
 {
+	if (augmentedPattern == nullptr)
+		return selectedInverseOnFactorPattern(ldlt, scalingVector);
+
 	// LDLT gives P * A_scaled * P^T = L * D * L^T
 	// => Q_original = D_s * P^T * (LDL^T)^{-1} * P * D_s
 	const TVector D = ldlt.vectorD();
@@ -416,9 +532,8 @@ TSparseMatrix takahashiSelectedInverse(const Eigen::SimplicialLDLT<TSparseMatrix
 
 	TSparseMatrix Lmat = ldlt.matrixL(); // unit lower triangular in permuted space
 
-	// Build working pattern: L merged with optional augmented pattern (permuted into factorization ordering)
+	// Build working pattern: L merged with the augmented pattern (permuted into factorization ordering)
 	TSparseMatrix Laug;
-	if (augmentedPattern != nullptr)
 	{
 		TSparseMatrix augPerm;
 		augPerm = augmentedPattern->twistedBy(ldlt.permutationP());
@@ -463,10 +578,6 @@ TSparseMatrix takahashiSelectedInverse(const Eigen::SimplicialLDLT<TSparseMatrix
 		Laug.resize(n, n);
 		Laug.setFromTriplets(triplets.begin(), triplets.end());
 		Laug.makeCompressed();
-	}
-	else
-	{
-		Laug = Lmat;
 	}
 
 	// Allocate Q with same structure as Laug (lower triangle), values zeroed.

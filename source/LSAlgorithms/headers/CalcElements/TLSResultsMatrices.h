@@ -142,6 +142,8 @@ public:
 
 	/*! \brief Sets (by matrix copy, i.e. operator =) the unknowns covariance matrix */
 	void setUnkCovarMtrx(TSparseMatrix &matrix) { *fUnkCovarianceMtrx = matrix; }
+	/*! \brief Takes over the unknowns covariance matrix without a copy */
+	void setUnkCovarMtrx(TSparseMatrix &&matrix) { fUnkCovarianceMtrx->swap(matrix); }
 	/*! Sets the provider for Qxx entries outside the stored pattern (nullptr to drop it) */
 	void setCovarianceProvider(std::shared_ptr<TCovarianceProvider> provider) { fCovarProvider = std::move(provider); }
 

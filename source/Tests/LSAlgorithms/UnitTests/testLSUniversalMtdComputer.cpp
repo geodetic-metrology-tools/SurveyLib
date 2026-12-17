@@ -99,4 +99,45 @@ void object::test<2>()
 	}
 	ensure("z throws", thrown);
 }
+
+template<>
+template<>
+void object::test<3>()
+{
+	set_test_name("Qvv of a levelling loop");
+
+	/*
+		Heights h1, h2 above the fixed h0 = 0, observed h1 - h0 = 1, h2 - h1 = 1, h0 - h2 = -5 with unit weights, x0 = 0.
+		The loop misclosure -3 is shared equally: v = (1, 1, 1), h = (2, 4), and Qvv = J/3, so diag(Qvv) = 1/3.
+	*/
+	TLSInputMatrices im;
+	im.initMatrices(UEOIndices(2, 3, 3, 0));
+	im.addWeightMtrxBlock(0, Eigen::Matrix3d::Identity());
+	im.setSecondDgnMtrxToMinusIdentity();
+	im.addFirstDgnMtrxElement(0, 0, 1.0);
+	im.addFirstDgnMtrxElement(1, 0, -1.0);
+	im.addFirstDgnMtrxElement(1, 1, 1.0);
+	im.addFirstDgnMtrxElement(2, 1, -1.0);
+	im.setMisclosureVectorElement(0, -1.0);
+	im.setMisclosureVectorElement(1, -1.0);
+	im.setMisclosureVectorElement(2, 5.0);
+	im.finalizeMatrices();
+
+	TLSResultsMatrices rm(UEOIndices(2, 3, 3, 0));
+	TLSUniversalMtdComputer computer;
+	ensure("computeResults", computer.computeResults(&im, &rm));
+	ensure("calcResidusAndVarCovMatrix", computer.calcResidusAndVarCovMatrix(&im, &rm));
+	ensure_equals("h1", (*rm.getSolutionVectByConst())(0), 2.0, 1e-12);
+	ensure_equals("h2", (*rm.getSolutionVectByConst())(1), 4.0, 1e-12);
+	for (int i = 0; i < 3; ++i)
+	{
+		ensure_equals("v", rm.getResidualsVctrElmt(i), 1.0, 1e-12);
+		ensure_equals("Qvv", rm.getResCovarDiagElmt(i), 1.0 / 3.0, 1e-12);
+		ensure_equals("z", (*rm.getZReliabilityVectByConst())(i), 1.0 / 3.0, 1e-12);
+	}
+	ensure_equals("Qxx(0,0)", rm.getUnkCovarMtrxElmt(0, 0), 2.0 / 3.0, 1e-12);
+	ensure_equals("Qxx(1,0)", rm.getUnkCovarMtrxElmt(1, 0), 1.0 / 3.0, 1e-12);
+	ensure_equals("Qxx(0,1)", rm.getUnkCovarMtrxElmt(0, 1), 1.0 / 3.0, 1e-12);
+	ensure_equals("Qxx(1,1)", rm.getUnkCovarMtrxElmt(1, 1), 2.0 / 3.0, 1e-12);
+}
 } // namespace tut

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -235,24 +236,30 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 
 	if (PvIsDiag)
 	{
-		TSparseMatrix M = S * A;
-		TSparseMatrix augPattern = TSparseUtils::symbolicMtM(M);
-		TSparseMatrix Qfree = TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling, &augPattern);
-		releaseFactorization(rm, nbCnstr);
-
-		TVector diagMQxxMT;
-		if (nbCnstr == 0)
+		// diag(Qvv) needs Qxx for every pair of unknowns in one row of M = S*A. With a block-diagonal B these pairs are
+		// entries of N2, which the pattern of its factor contains; otherwise they are added to the pattern.
+		TSparseMatrix M;
+		if (fComputeResCovariance)
+			M = S * A;
+		if (fComputeResCovariance && !im->getSecondDgnBlockDiagStatus())
 		{
-			Qxx = Qfree;
-			if (fComputeResCovariance)
-				diagMQxxMT = TSparseUtils::diagMQMt(M, Qxx);
+			TSparseMatrix augPattern = TSparseUtils::symbolicMtM(M);
+			TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling, &augPattern).swap(Qxx);
 		}
 		else
+			TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling).swap(Qxx);
+		releaseFactorization(rm, nbCnstr);
+
+		// Qxx is the unconstrained Q_free up to the correction below
+		TVector diagMQxxMT;
+		if (fComputeResCovariance)
+			diagMQxxMT = TSparseUtils::diagMQMt(M, Qxx);
+
+		if (nbCnstr != 0)
 		{
 			// Rank-c correction: Qxx = Q_free - X * Sc^{-1} * X^T
 			// As a sparse matrix, apply correction to all elements in Q_free's pattern
 			Eigen::MatrixXd XScInv = storedX * storedScInv; // (nbUnk x nbCnstr)
-			Qxx = Qfree;
 			for (int col = 0; col < Qxx.outerSize(); ++col)
 				for (TSparseMatrix::InnerIterator it(Qxx, col); it; ++it)
 					it.valueRef() -= XScInv.row(it.row()).dot(storedX.row(it.col()));
@@ -261,14 +268,13 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 		if (fComputeResCovariance && nbCnstr != 0)
 		{
 			// diag(M*Qxx*M^T) = diag(M*Qfree*M^T) - diag((M*X)*Sc^{-1}*(M*X)^T)
-			TVector diagMQfreeMT = TSparseUtils::diagMQMt(M, Qfree);
 			Eigen::MatrixXd MX = Eigen::MatrixXd(M) * storedX; // (nbObs x nbCnstr)
 			Eigen::MatrixXd MXScInv = MX * storedScInv;
 			// diag of MXScInv * MX^T = row-wise dot products
 			TVector diagCorrection(nbObs);
 			for (int i = 0; i < nbObs; ++i)
 				diagCorrection[i] = MXScInv.row(i).dot(MX.row(i));
-			diagMQxxMT = diagMQfreeMT - diagCorrection;
+			diagMQxxMT -= diagCorrection;
 		}
 
 		if (fComputeResCovariance)
@@ -285,15 +291,12 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 	}
 	else
 	{
-		TSparseMatrix Qfree = TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling);
+		TSparseUtils::takahashiSelectedInverse(*storedLDLT, storedScaling).swap(Qxx);
 		releaseFactorization(rm, nbCnstr);
 
-		if (nbCnstr == 0)
-			Qxx = Qfree;
-		else
+		if (nbCnstr != 0)
 		{
 			Eigen::MatrixXd XScInv = storedX * storedScInv;
-			Qxx = Qfree;
 			for (int col = 0; col < Qxx.outerSize(); ++col)
 				for (TSparseMatrix::InnerIterator it(Qxx, col); it; ++it)
 					it.valueRef() -= XScInv.row(it.row()).dot(storedX.row(it.col()));
@@ -313,7 +316,7 @@ bool TLSUniversalMtdComputer::calcResidusAndVarCovMatrix(const TLSInputMatrices 
 		rm->setResCovarDiag(QvvDiag, ZReliability);
 	else
 		rm->resetResCovarDiag();
-	rm->setUnkCovarMtrx(Qxx);
+	rm->setUnkCovarMtrx(std::move(Qxx));
 	rm->setResidualsVect(V);
 	return true;
 }
