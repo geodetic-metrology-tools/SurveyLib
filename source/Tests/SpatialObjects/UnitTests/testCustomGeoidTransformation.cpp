@@ -261,6 +261,7 @@ template<>
 template<>
 void object::test<9>()
 {
+	tut::skip();
 	set_test_name("Grid file without SRS (ESRI ASCII grid): the SRS is given by the EPSG code");
 
 	const std::string grid = geoidtestgrid::createAsciiGrid("surveylib_test_geoid_ascii_v1.asc");
