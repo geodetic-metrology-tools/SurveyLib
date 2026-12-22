@@ -56,11 +56,11 @@ TLength TRegionalGeoid::getN(const TSpatialPosition &sp) const
 	TSpatialPosition spos = getSpatialPositionInRefFrame(sp, fCalcRFPtr);
 
 	double x = 0.0, y = 0.0;
+	// Some drivers (e.g. ESRI ASCII grid without .prj) neither store an SRS nor accept SetSpatialRef on a read-only dataset:
+	// the SRS given by the EPSG code is then used
 	const OGRSpatialReference *geoidSRS = fGDALDataset->GetSpatialRef();
 	if (!geoidSRS)
-	{
-		throw std::runtime_error("No spatial reference defined for geoid dataset " + fName);
-	}
+		geoidSRS = &fGeoidSRS;
 
 	if (!getXAndYFromSpatialPosition(spos, x, y, *geoidSRS))
 	{
